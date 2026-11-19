@@ -179,7 +179,7 @@ def _looks_unusable(segments: list[TranscriptSegment]) -> bool:
 def transcribe_with_whisper_audio(audio_path: Path, model: str) -> Transcript:
     """Run MLX Whisper against a pre-staged audio file."""
     with extras.required("video"):
-        import mlx_whisper  # noqa: PLC0415  # ty: ignore[unresolved-import]
+        import mlx_whisper  # noqa: PLC0415  # ty: ignore[import-not-found]
 
     if not audio_path.exists():
         raise FileNotFoundError(audio_path)
