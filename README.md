@@ -3,7 +3,9 @@
 Tooling and skills for agent-maintained [Open Knowledge Format][okf] knowledge
 bases.
 
-[okf]: https://github.com/GoogleCloudPlatform/knowledge-catalog/tree/main/okf
+[okf]: https://github.com/open-knowledge-format/open-knowledge-format
+
+The code follows OKF v0.3, as `SPEC.md` stood at commit `527e81a`.
 
 ## The idea
 
@@ -129,6 +131,14 @@ kb-doctor                        # what is installed
 kb-doctor --require kb-video     # exit non-zero if kb-video would fail
 ```
 
+### Upgrading
+
+The plugins update themselves, and the `uv` tool does not, so a skill can need a newer okf-kb than the one installed.
+Each skill that writes runs `kb-doctor --min-version 0.2.0` first, and stops on any non-zero exit.
+When that happens, reinstall the tool.
+`kb-doctor` prints the command, which keeps the extras you already have.
+An older bundle then needs `kb-upgrade --dry-run` and `kb-upgrade`: the tools read an OKF 0.2 bundle but refuse to write into it.
+
 Adding an extra later means reinstalling, and `uv tool install --force`
 *replaces* the environment — so the command has to name every extra you want to
 keep, not just the new one. `kb-doctor`, and the errors the tools raise, always
@@ -195,18 +205,20 @@ The skills drive these; you can also run them directly.
 
 | Command | Purpose |
 |---|---|
-| `kb-index` | Regenerate every `INDEX.md` from article frontmatter |
+| `kb-index` | Regenerate every index file from article frontmatter; `--require-okf 0.3` fails on an outdated install |
+| `kb-log` | `kb-log add` writes one entry to `wiki/log.md` in the OKF dated form |
+| `kb-upgrade` | Move a bundle from OKF 0.2 to 0.3; `--dry-run` shows the changes first |
 | `kb-health` | Automated health checks; timestamped report to `output/` |
 | `kb-search` | BM25 full-text search with tag and type filters, across one or several bundles |
 | `kb-stats` | Article counts, word counts, link density, orphans |
 | `kb-graph` | Walk the wiki's cross-links: section roots, one article's backlinks, neighbours, shortest path |
 | `kb-read` | Print one article, or one section of it, from any knowledge base in scope; refuses paths outside the wikis |
-| `kb-provenance` | Map, retract, classify and migrate source provenance |
+| `kb-provenance` | Map, retract, classify and migrate source provenance; `relink` repairs source paths after a page moves |
 | `kb-ingest` | Fetch arXiv papers, convert PDFs (with their figures), Word, PowerPoint, Excel, EPUB and Outlook files to markdown, clip web pages verbatim, convert HTML, localise images |
 | `kb-export` | Marp slide decks, or the whole wiki flattened to one file |
 | `kb-video` | Stage a YouTube video's captions, audio and frames |
 | `kb-mcp` | The read-only wiki tools as a stdio MCP server, for the `wiki` skill and the Claude desktop app |
-| `kb-doctor` | Report which extras are installed, and what to run to add the rest; `kb-doctor bundles` lists the knowledge bases in scope; `kb-doctor paths` prints what the enclosing bundle calls its zones |
+| `kb-doctor` | Report which extras are installed, and what to run to add the rest; `--min-version` fails when okf-kb is older than a plugin needs; `kb-doctor bundles` lists the knowledge bases in scope; `kb-doctor paths` prints what the enclosing bundle calls its zones |
 
 Every command finds its bundle by walking up from the working directory looking
 for `okf.toml`, the way `git` finds `.git`. They run from anywhere inside a

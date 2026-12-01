@@ -22,12 +22,12 @@ a package whose new subcommand no skill ever invokes. **A change to one is
 usually a change to both** — when you add a command or a flag, find the skill
 that should use it before calling the work done.
 
-The domain is the [Open Knowledge Format][okf] v0.2. A knowledge base is two
+The domain is the [Open Knowledge Format][okf] v0.3, as `SPEC.md` stood at commit `527e81a`. A knowledge base is two
 zones: `raw/`, human-curated source material whose bodies are never rewritten,
 and `wiki/`, an OKF bundle the agent owns entirely. Compilation integrates the
 first into the second with provenance tracked per source.
 
-[okf]: https://github.com/GoogleCloudPlatform/knowledge-catalog/tree/main/okf
+[okf]: https://github.com/open-knowledge-format/open-knowledge-format
 
 ## Layout
 
@@ -35,8 +35,10 @@ first into the second with provenance tracked per source.
 src/okf_kb/            # the Python package — one module per kb-* command
 ├── config.py          # bundle discovery + okf.toml. Everything goes through here
 ├── frontmatter.py     # the ONLY place YAML frontmatter is read or written
-├── okf.py             # OKF v0.2 schema construction, run by kb-provenance migrate --write
-├── article.py         # the Article model and INDEX_FILENAME, below index_gen, graph and search
+├── okf.py             # OKF v0.3 schema construction, actor ids and the line-by-line frontmatter edits
+├── logbook.py         # kb-log add: the OKF dated log form, and the conversion of the old one
+├── upgrade.py         # kb-upgrade: move a bundle from OKF 0.2 to 0.3, all or nothing
+├── article.py         # the Article model, the bundle version and the index file names, below index_gen, graph and search
 ├── links.py           # the ONLY markdown link scanner
 ├── graph.py           # kb-graph: the link graph, backlinks, traversal
 ├── read.py            # kb-read: print one article from any bundle in scope
@@ -198,6 +200,14 @@ plugin names.
 reports the former), `extras.EXTRA_BINARIES` if it needs one, and
 `doctor.PLUGIN_EXTRAS` if a plugin depends on it. A test asserts the first two
 agree; nothing enforces the rest.
+
+## Divergences from the specification
+
+The code follows OKF v0.3 and departs from it in one place.
+
+| Divergence | Why |
+| --- | --- |
+| okf-kb reads `raw/` from `wiki/`, although §6 and §11.2 forbid a consumer to read outside the bundle root | `raw/` is a sibling of `wiki/` and holds the sources that an article is checked against. `kb-provenance`, `kb-health` and `kb-ingest` need to see them. |
 
 ## Package conventions
 

@@ -24,7 +24,7 @@ repos:
 
     - repo: local
       hooks:
-          # Regenerate every INDEX.md from article frontmatter, so the indexes
+          # Regenerate every index file from article frontmatter, so the indexes
           # can never drift from the wiki.
           #
           # The health badge is only stamped as passing when kb-health actually
@@ -33,10 +33,12 @@ repos:
           # Neither branch passes --stamp-compiled, so the compile-date badge is
           # carried over from the committed index. This hook fires on every
           # commit; only /kb:compile may move that date.
+          # --require-okf 0.3 makes kb-index exit non-zero when the installed okf-kb
+          # is outdated, so a stale install fails here and not silently later.
           - id: wiki-index
             name: wiki-index
             language: system
-            entry: bash -c 'if kb-health >/dev/null 2>&1; then kb-index --health-passing; else kb-index; fi'
+            entry: bash -c 'if kb-health >/dev/null 2>&1; then kb-index --require-okf 0.3 --health-passing; else kb-index --require-okf 0.3; fi'
             pass_filenames: false
             always_run: true
 

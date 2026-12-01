@@ -8,7 +8,7 @@ description: >
   because /kb:compile integrates it. Use when the user gives a YouTube URL or says
   "ingest this video" or "transcribe this video".
 disable-model-invocation: true
-allowed-tools: Read Write Edit Bash(kb-video *) Bash(kb-doctor paths) Bash(mkdir *) Bash(mv video_scratch/*)
+allowed-tools: Read Write Edit Bash(kb-video *) Bash(kb-doctor paths) Bash(kb-doctor --min-version *) Bash(mkdir *) Bash(mv video_scratch/*)
 argument-hint: <youtube-url> [--force-whisper]
 ---
 
@@ -32,7 +32,7 @@ The transcript is the record the article and every wiki claim built on it are ch
 
 ## 1. Fetch raw materials
 
-Run `kb-doctor paths` and take `<raw>` from its `raw` value.
+Run `kb-doctor --min-version 0.2.0`. Any non-zero exit means the installed okf-kb is older than this plugin needs, so stop, tell the user to reinstall it as the README describes, and do not write an install command yourself. Then run `kb-doctor paths` and take `<raw>` from its `raw` value.
 Run every command in this skill from the bundle root it prints, because `kb-video` stages into `video_scratch/` under the working directory.
 Note whether the user passed `--force-whisper`, then run:
 

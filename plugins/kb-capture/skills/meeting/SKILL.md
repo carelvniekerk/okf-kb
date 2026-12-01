@@ -8,7 +8,7 @@ description: >
   or on a named day, such as "a meeting for client X from just now". Notes or a
   recap of a meeting that already happened belong to /kb-capture:capture meeting.
 disable-model-invocation: true
-allowed-tools: Read Write Bash(kb-doctor paths) Bash(date *) Bash(code *) mcp__claude_ai_Google_Calendar__list_events mcp__claude_ai_Microsoft_365__outlook_calendar_search
+allowed-tools: Read Write Bash(kb-doctor paths) Bash(kb-doctor --min-version *) Bash(date *) Bash(code *) mcp__claude_ai_Google_Calendar__list_events mcp__claude_ai_Microsoft_365__outlook_calendar_search
 argument-hint: "<client, title or topic, and when: now, yesterday, a date (all optional)>"
 ---
 
@@ -23,7 +23,7 @@ For notes or a recap of a meeting that already happened, `/kb-capture:capture me
 
 ## Workflow
 
-1. Run `kb-doctor paths` and take `<raw>` from its `raw` value.
+1. Run `kb-doctor --min-version 0.2.0`. Any non-zero exit means the installed okf-kb is older than this plugin needs, so stop, tell the user to reinstall it as the README describes, and do not write an install command yourself. Then run `kb-doctor paths` and take `<raw>` from its `raw` value.
    Take today's date and time from `date +%Y-%m-%d` and `date +%H:%M`, without asking.
 2. Look the meeting up on the calendars, before asking the user anything.
    Read `${CLAUDE_PLUGIN_ROOT}/references/external-context.md` and follow "Finding one meeting", with the client, title or topic words and the time from $ARGUMENTS.

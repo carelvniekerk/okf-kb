@@ -6,7 +6,7 @@ description: >
   without touching the originals. Use when the user says "transcribe my handwritten notes" or "process
   handwritten".
 disable-model-invocation: true
-allowed-tools: Read Write Bash(kb-ingest list-untranscribed) Bash(kb-doctor paths) Bash(git add *) Bash(git commit *)
+allowed-tools: Read Write Bash(kb-ingest list-untranscribed) Bash(kb-doctor paths) Bash(kb-doctor --min-version *) Bash(git add *) Bash(git commit *)
 ---
 
 # Transcribe
@@ -16,7 +16,7 @@ Never modify, move or delete anything in `<raw>/handwritten/`, because the origi
 
 ## Workflow
 
-1. Run `kb-doctor paths` and take `<raw>` from its `raw` value.
+1. Run `kb-doctor --min-version 0.2.0`. Any non-zero exit means the installed okf-kb is older than this plugin needs, so stop, tell the user to reinstall it as the README describes, and do not write an install command yourself. Then run `kb-doctor paths` and take `<raw>` from its `raw` value.
 2. Run `kb-ingest list-untranscribed`.
    If it lists nothing, say that everything is transcribed and stop.
 3. For each listed file:

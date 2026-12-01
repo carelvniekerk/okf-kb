@@ -68,5 +68,5 @@ Choose `source_type` from the content.
 
 1. Write the file.
 2. `git add <the note> && git commit -m "note: <title>"`.
-3. Append to `<log>`: `## [YYYY-MM-DD] 📥 ingest | note: <title>`.
+3. Add a log entry with `kb-log add --type ingest --title "note: <title>"`.
 4. Ask: "Compile this into the wiki now, or later?"

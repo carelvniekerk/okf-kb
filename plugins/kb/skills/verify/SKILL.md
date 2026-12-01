@@ -7,7 +7,7 @@ description: >
   when the user says "verify", "sign off on" or "review this article against its
   sources".
 disable-model-invocation: true
-allowed-tools: Read Edit Bash(kb-doctor paths) Bash(kb-index) Bash(kb-index *) Bash(kb-health) Bash(kb-health *) Bash(git add *) Bash(git commit *) Bash(date *) mcp__savvy-progress__progress
+allowed-tools: Read Edit Bash(kb-doctor paths) Bash(kb-doctor --min-version *) Bash(kb-log add *) Bash(kb-index) Bash(kb-index *) Bash(kb-health) Bash(kb-health *) Bash(git add *) Bash(git commit *) Bash(date *) mcp__savvy-progress__progress
 argument-hint: <wiki article path, or a directory to work through one article at a time>
 ---
 
@@ -15,7 +15,7 @@ argument-hint: <wiki article path, or a directory to work through one article at
 
 Record a human sign-off on a wiki article. The article is: $ARGUMENTS
 
-Under OKF v0.2 §5.2, `verified` records confirmation events, and consumers derive a trust tier from it:
+Under OKF v0.3 §5.3, `verified` records confirmation events, and consumers derive a trust tier from the current ones: an event counts only when its `at` is not earlier than `generated.at`, so an article rewritten after a sign-off falls back to unverified until it is confirmed again:
 
 | Frontmatter | Tier |
 | --- | --- |
@@ -45,7 +45,10 @@ When unsure whether the user really reviewed the content, ask.
 
 ## 1. Load the article and its sources
 
-Run `kb-doctor paths`, then read the article and list every path in its `sources[].resource`.
+Run `kb-doctor --min-version 0.2.0`.
+Any non-zero exit means the installed okf-kb is older than this plugin needs, so stop, tell the user to reinstall it as the README describes, and do not write an install command yourself.
+Then run `kb-doctor paths`, read the article and list every path in its `sources[].resource`.
+A resource without a leading `/` is relative to the article's directory, and one with a leading `/` is relative to `<wiki>`, so resolve each one to a path from the bundle root before you use it, decoding any `%20` and the like.
 If a source is missing from disk, stop and report it, because an article cannot be verified against a source that is gone.
 Do not read the sources yourself.
 `kb:source-reviewer` reads them in a fresh context, which keeps their text out of this conversation and keeps the comparison free of whatever compiled the article.
@@ -53,7 +56,7 @@ For a directory, work through it one article at a time, with a separate confirma
 
 ## 2. Present the comparison
 
-Spawn `kb:source-reviewer` with the article's path and the source paths from step 1, and ask for its findings with quoted passages.
+Spawn `kb:source-reviewer` with the article's path and the resolved source paths from step 1, not the paths as written in the frontmatter, and ask for its findings with quoted passages.
 End the brief with the reporting line from the Progress reporting section, also for a single article, because the reviewer's steps only reach the panel when the brief asks for them.
 Check any `definite` finding against the source yourself before you relay it, because a reviewer can misread.
 Show the user, per source, what the article claims and where each claim comes from.
@@ -85,7 +88,7 @@ A hook in the `kb` plugin sends any edit that adds a `human:` entry to the user'
 
 ```yaml
 verified:
-  - { by: human:<id>, at: 2026-08-16T21:50:00Z }
+  - { by: human:<id>, at: "2026-08-16T21:50:00Z" }
 ```
 
 `<id>` is the short stable handle from the OKF actor convention (§7), such as `human:carel`.
@@ -107,12 +110,10 @@ kb-health
 
 If `kb-health` exits 0, run `kb-index --health-passing`, so the badge is not left at `unknown`.
 
-Append to `<log>`:
+Add the entry with `kb-log add`, which writes today's date and the dated heading:
 
-```markdown
-## [YYYY-MM-DD] ✅ verify | <Article title>
-
-Human sign-off by `human:<id>` against <N> source(s). <What was found and corrected first, or "No drift found.">
+```bash
+kb-log add --type verify --title "<Article title>" --line "Human sign-off by human:<id> against <N> source(s). <What was found and corrected first, or No drift found.>"
 ```
 
 Stage the wiki zone only, so unrelated work in progress stays out of the commit:

@@ -125,7 +125,7 @@ attendees: [<confirmed names>]
 
 1. Write the file.
 2. `git add <the meeting note> && git commit -m "meeting: <title> (YYYY-MM-DD)"`.
-3. Append to `<log>`: `## [YYYY-MM-DD] 📥 ingest | meeting: <title>`.
+3. Add a log entry with `kb-log add --type ingest --title "meeting: <title>"`.
 4. Ask: "Compile this into the wiki now, or later?"
 
 Never delete or move the notes file the user passed in.

@@ -9,7 +9,7 @@ description: >
   or "start a new notebook" in an empty directory. A directory that already holds
   markdown worth keeping belongs to /kb:adopt.
 disable-model-invocation: true
-allowed-tools: Read Write Edit Bash(kb-*) Bash(claude plugin list *) Bash(git init) Bash(git config *) Bash(git status *) Bash(git add *) Bash(git commit *) Bash(pre-commit install *) Bash(mkdir *) Bash(ls *) Bash(date *)
+allowed-tools: Read Write Edit Bash(kb-*) Bash(kb-log add *) Bash(claude plugin list *) Bash(git init) Bash(git config *) Bash(git status *) Bash(git add *) Bash(git commit *) Bash(pre-commit install *) Bash(mkdir *) Bash(ls *) Bash(date *)
 ---
 
 # Initialise a knowledge base
@@ -37,7 +37,9 @@ If the directory already holds markdown the user would want kept (notes, papers,
 
 ## 1. Check the tooling
 
-Follow `${CLAUDE_PLUGIN_ROOT}/references/tooling.md` exactly.
+Run `kb-doctor --min-version 0.2.0`.
+Any non-zero exit means the installed okf-kb is older than this plugin needs, so stop, tell the user to reinstall it as the README describes, and do not write an install command yourself.
+Then follow `${CLAUDE_PLUGIN_ROOT}/references/tooling.md` exactly.
 It establishes which okf-kb plugins are enabled, which extras they need and what to tell the user when something is missing.
 Keep the list of enabled optional plugins: steps 3 and 6 use it.
 
@@ -131,17 +133,13 @@ Add one `<wiki>` subdirectory per agreed section, and record each in `okf.toml` 
 Set `[paths]` only for a name that differs from the default.
 A section on disk but missing from `okf.toml` renders as unfiled.
 
-Seed `<wiki>/log.md`, taking the date from `date +%Y-%m-%d`:
+Seed `<wiki>/log.md` with `kb-log add`, which creates the file and writes today's date and the dated heading:
 
-```markdown
-# Operations Log
-
-## [YYYY-MM-DD] 🏗️ init | Knowledge base initialised
-
-Scaffolded by `/kb:init`. <N> sections: <list>. Tooling: okf-kb, extras <list or none>.
+```bash
+kb-log add --type init --title "Knowledge base initialised" --line "Scaffolded by /kb:init. <N> sections: <list>. Tooling: okf-kb, extras <list or none>."
 ```
 
-Do not write any `INDEX.md` by hand, because step 4 generates them.
+Do not write any index file by hand, because step 4 generates them.
 
 ## 4. Generate and verify
 
