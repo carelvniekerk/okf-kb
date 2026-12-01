@@ -5,12 +5,12 @@
 # Every key has a default matching the canonical layout, so this file may be
 # almost empty. Add to it as the wiki grows a real structure.
 
+# title and description seed the root index. Once wiki/index.md exists it holds
+# them, together with the bundle's version.
 [bundle]
 title = "{{TITLE}}"
 # One line, rendered under the root index badges.
 description = "{{DESCRIPTION}}"
-okf_version = "0.2"
-kb_format = "1.0"
 
 # wiki / raw / output are the canonical names. Uncomment and edit only if this
 # bundle uses different ones.

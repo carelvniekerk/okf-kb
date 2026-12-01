@@ -8,12 +8,12 @@ description: >
   file's body. Use for "adopt this folder", "turn my notes into a KB" or "make
   this an OKF bundle". An empty directory belongs to /kb:init.
 disable-model-invocation: true
-allowed-tools: Read Write Edit Bash(kb-*) Bash(claude plugin list *) Bash(git log *) Bash(git status *) Bash(git diff *) Bash(git show *) Bash(git add *) Bash(git commit *) Bash(mkdir *) Bash(ls *) Bash(find *) Bash(rg *) Bash(date *)
+allowed-tools: Read Write Edit Bash(kb-*) Bash(kb-log add *) Bash(claude plugin list *) Bash(git log *) Bash(git status *) Bash(git diff *) Bash(git show *) Bash(git add *) Bash(git commit *) Bash(mkdir *) Bash(ls *) Bash(find *) Bash(rg *) Bash(date *)
 ---
 
 # Adopt an existing folder
 
-Turn a directory that already holds markdown into an OKF v0.2 bundle without destroying what is there.
+Turn a directory that already holds markdown into an OKF v0.3 bundle without destroying what is there.
 Adopt describes the layout it finds and does not impose one: `[paths]` in `okf.toml` exists so that a folder calling its zones `notes/` and `articles/` keeps those names.
 
 Never rewrite the body of an existing file, in any step.
@@ -23,6 +23,7 @@ Moves are deliberately not pre-approved, so each one reaches the user as a permi
 ## Contents
 
 - 0. Guard rails
+- 0a. Upgrade a bundle that declares OKF 0.2
 - 1. Check the tooling
 - 2. Survey
 - 3. Propose the mapping
@@ -34,11 +35,42 @@ Moves are deliberately not pre-approved, so each one reaches the user as a permi
 
 ## 0. Guard rails
 
-If `okf.toml` already exists, this is a bundle: stop and offer `/kb:health`.
+Run `kb-doctor --min-version 0.2.0` before anything else.
+Any non-zero exit means the installed okf-kb is older than this plugin needs, so stop, tell the user to reinstall it as the README describes, and do not write an install command yourself.
+
+If `okf.toml` already exists, this is a bundle.
+Run `kb-doctor paths` and read its `okf_version`.
+When it is `0.2` or older, go to step 0a.
+Otherwise stop and offer `/kb:health`.
 If the directory holds no markdown at all, stop and offer `/kb:init`.
+
+## 0a. Upgrade a bundle that declares OKF 0.2
+
+A bundle whose root index declares `okf_version: "0.2"`, or declares none, is read as OKF 0.2.
+The writing commands (`kb-index`, `kb-log add` and the write mode of `kb-provenance migrate`) refuse to write into it until it is upgraded.
+Check the tooling in step 1 first, then show what the upgrade would do:
+
+```bash
+kb-upgrade --dry-run
+```
+
+Read the diff with the user.
+It lists each file whose frontmatter lines change, each index file it renames from uppercase to lowercase, the `okf.toml` keys it moves into the root index, and a `note` line for every value it leaves alone, such as an author that is not an actor id or a source that does not resolve.
+Ask whether to go ahead.
+The upgrade needs a clean git tree, so ask the user to commit or stash first if `git status` shows changes.
+Then run it:
+
+```bash
+kb-upgrade
+```
+
+The upgrade rewrites `log.md` into the dated form and rewrites no other body, so say that the `log.md` rewrite is the one body change adopt allows.
+It restores every file if a write fails, and tells you so.
+Afterwards run `kb-health`, tell the user what the `note` lines left for them, and stop.
 
 ## 1. Check the tooling
 
+Step 0 already ran `kb-doctor --min-version 0.2.0`.
 Follow `${CLAUDE_PLUGIN_ROOT}/references/tooling.md` exactly.
 Keep the list of enabled optional plugins for step 7.
 
@@ -86,9 +118,7 @@ Describe the agreed layout:
 
 ```toml
 [bundle]
-title = "…"
-okf_version = "0.2"
-kb_format = "1.0"
+title = "…"          # a seed for the root index, which holds the version
 
 [paths]                 # only for names that differ from wiki, raw and output
 wiki = "articles"
@@ -106,18 +136,20 @@ Omit `[paths]` entirely when the folder already uses `wiki/` and `raw/`.
 Then run `kb-doctor paths` and use the `wiki`, `raw`, `output` and `log` values it prints for every path from here on.
 This skill calls them `<wiki>`, `<raw>`, `<output>` and `<log>`.
 
+If `<wiki>` holds an unversioned `INDEX.md` (a hand-maintained index with no `okf_version`), the tools read the bundle as OKF 0.2 and refuse to write into it, so handle that file before any command that writes.
+Step 3 already used it as the draft of `[directories]` and `[[groups]]`.
+Ask the user to agree to renaming it with `git mv <wiki>/INDEX.md <wiki>/index.md` and adding `okf_version: "0.3"` as its only frontmatter.
+`kb-index` then regenerates its listing, and the original text stays in git history.
+
 Create `<output>` and add it to `.gitignore` if it is missing.
-Create `<log>` now, with this entry and nothing else, because the root index links to the log and a missing log fails the broken-link check:
+Create `<log>` now with one entry, because the root index links to the log and a missing log fails the broken-link check:
 
-```markdown
-# Operations Log
-
-## [YYYY-MM-DD] 🏗️ init | Existing notes adopted as an OKF bundle
-
-Adopted <N> files: <M> sources, <K> articles. Frontmatter backfilled for <K>; provenance recovered from git for <J>, absent for <K-J>. <Anything unresolved.>
+```bash
+kb-log add --type init --title "Existing notes adopted as an OKF bundle" --line "Adopted <N> files: <M> sources, <K> articles."
 ```
 
-Fill in the counts in step 8, once they are known.
+`kb-log add` writes today's date and the dated heading itself.
+Step 8 edits the entry's body to the real counts.
 
 ## 5. Backfill frontmatter
 
@@ -170,7 +202,7 @@ kb-health
 Work the report until it is clean.
 Expect broken links: adopted folders often have relative links that assumed another root, and `[[wikilinks]]` that the conventions do not use.
 Fix links, and never delete content to make a check pass.
-Once `kb-health` exits 0, run `kb-index --health-passing`.
+Clean means no findings of level `error`: once `kb-health` exits 0, run `kb-index --health-passing`. Warnings and info findings do not block it.
 Never claim passing health without that run in this session, and never pass `--stamp-compiled`.
 
 ## 7. Write CLAUDE.md and settings
@@ -196,7 +228,7 @@ Also replace emoji written as `\uXXXX` escapes with the literal characters, so t
 
 ## 8. Commit and hand over
 
-Fill in the counts in the `<log>` entry from step 4.
+Edit the body of the `<log>` entry from step 4 to state the counts: files adopted, frontmatter backfilled for <K>, provenance recovered from git for <J> and absent for <K-J>, and anything unresolved.
 Stage the files this skill created or changed, by name or by directory (`okf.toml`, `<wiki>`, `.gitignore`, `CLAUDE.md`, `.claude/`, `.vscode/`, and any file the user agreed to move).
 Then commit as `init: adopt existing notes as an OKF bundle`.
 Do not use `git add -A`, because the folder may hold unrelated work in progress.

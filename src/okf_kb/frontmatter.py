@@ -17,17 +17,28 @@ survive a rewrite belongs in a key, not a comment.
 from __future__ import annotations
 
 import datetime as dt
+import re
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any
 
 import yaml
 
 if TYPE_CHECKING:
+    from collections.abc import Iterator
     from pathlib import Path
 
 type Frontmatter = dict[str, Any]
 
 DELIMITER = "---"
+
+#: The frontmatter keys that other modules read by name. They are defined here so
+#: that this module stays the one place that knows which keys carry a path (§6.2)
+#: and ``article`` the one that reads ``status`` (§5.4).
+STATUS = "status"
+SUPERSEDED_BY = "superseded_by"
+COMPUTATION = "computation"
+EXECUTOR = "executor"
+ATTESTER = "attester"
 
 #: Keys serialised as an inline flow sequence (``[a, b, c]``) rather than a
 #: block list. Matches the existing hand-written convention in ``wiki/`` and in
@@ -46,7 +57,7 @@ FORCE_QUOTED_KEYS: frozenset[str] = frozenset(
 
 #: Structural files reserved by OKF (§8, §9). They carry no frontmatter and are
 #: not concepts, so every article-level check must skip them.
-RESERVED_FILENAMES: frozenset[str] = frozenset({"INDEX.md", "log.md"})
+RESERVED_FILENAMES: frozenset[str] = frozenset({"index.md", "INDEX.md", "log.md"})
 
 
 class FrontmatterError(ValueError):
@@ -73,6 +84,97 @@ def is_article(path: Path) -> bool:
         and path.name not in RESERVED_FILENAMES
         and not path.name.startswith("_")
     )
+
+
+def iter_markdown(wiki: Path) -> Iterator[Path]:
+    """List every markdown file of a wiki, in sorted order.
+
+    Files and directories whose names start with ``.`` below ``wiki`` are not
+    part of the bundle (OKF §3.2 rule 4), so an editor's ``.obsidian/`` folder
+    is skipped. A dot directory above ``wiki`` does not count.
+
+    Args:
+        wiki: The wiki directory, or any directory scanned by the same rule.
+
+    Yields:
+        Each ``.md`` path, index and log files included.
+
+    """
+    for path in sorted(wiki.rglob("*.md")):
+        if not any(part.startswith(".") for part in path.relative_to(wiki).parts):
+            yield path
+
+
+def iter_articles(wiki: Path) -> Iterator[Path]:
+    """List a wiki's articles: :func:`iter_markdown` filtered by :func:`is_article`.
+
+    Args:
+        wiki: The wiki directory.
+
+    Yields:
+        Each article path, in sorted order.
+
+    """
+    yield from (path for path in iter_markdown(wiki) if is_article(path))
+
+
+#: YAML 1.2 core schema scalars (OKF §4). PyYAML implements YAML 1.1, which
+#: reads ``yes`` as a boolean and ``0123`` as octal.
+_YAML12_RESOLVERS: tuple[tuple[str, re.Pattern[str], str], ...] = (
+    (
+        "tag:yaml.org,2002:bool",
+        re.compile(r"^(?:true|True|TRUE|false|False|FALSE)$"),
+        "tTfF",
+    ),
+    (
+        "tag:yaml.org,2002:int",
+        re.compile(r"^(?:[-+]?[0-9]+|0o[0-7]+|0x[0-9a-fA-F]+)$"),
+        "-+0123456789",
+    ),
+    (
+        "tag:yaml.org,2002:float",
+        re.compile(
+            r"^(?:[-+]?(?:\.[0-9]+|[0-9]+(?:\.[0-9]*)?)(?:[eE][-+]?[0-9]+)?"
+            r"|[-+]?\.(?:inf|Inf|INF)|\.(?:nan|NaN|NAN))$",
+        ),
+        "-+0123456789.",
+    ),
+)
+
+_REPLACED_TAGS = frozenset(tag for tag, _, _ in _YAML12_RESOLVERS)
+
+
+class _Loader(yaml.SafeLoader):
+    """SafeLoader that types scalars by the YAML 1.2 core schema.
+
+    The timestamp resolver stays, because OKF requires consumers to accept
+    native YAML timestamps as well as quoted ones.
+    """
+
+
+_Loader.yaml_implicit_resolvers = {
+    first: [(tag, rx) for tag, rx in resolvers if tag not in _REPLACED_TAGS]
+    for first, resolvers in yaml.SafeLoader.yaml_implicit_resolvers.items()
+}
+for _tag, _pattern, _first in _YAML12_RESOLVERS:
+    _Loader.add_implicit_resolver(_tag, _pattern, list(_first))
+
+
+def _construct_int(loader: _Loader, node: yaml.ScalarNode) -> int:
+    value = loader.construct_scalar(node)
+    return int(value, {"0o": 8, "0x": 16}.get(value[:2], 10))
+
+
+def _construct_timestamp(loader: _Loader, node: yaml.ScalarNode) -> Any:  # noqa: ANN401
+    """Read a timestamp, keeping an impossible one such as 2026-13-40 as text."""
+    try:
+        return loader.construct_yaml_timestamp(node)
+    except AttributeError, ValueError:
+        return loader.construct_scalar(node)
+
+
+_Loader.add_constructor("tag:yaml.org,2002:int", _construct_int)
+_Loader.add_constructor("tag:yaml.org,2002:timestamp", _construct_timestamp)
 
 
 class _FlowList(list):
@@ -113,6 +215,26 @@ _Dumper.add_representer(
         style='"',
     ),
 )
+
+
+def _represent_datetime(dumper: _Dumper, data: dt.datetime) -> yaml.ScalarNode:
+    """Write a date-time in the RFC 3339 form OKF §5 requires.
+
+    PyYAML writes ``2026-08-16 21:50:00+00:00``, which has a space where the
+    spec needs ``T``. A value without an offset stays without one, because
+    inventing a time zone would change what the article claims.
+    """
+    text = data.isoformat()
+    if text.endswith("+00:00"):
+        text = text.removesuffix("+00:00") + "Z"
+    return dumper.represent_scalar("tag:yaml.org,2002:timestamp", text)
+
+
+_Dumper.add_representer(dt.datetime, _represent_datetime)
+# Quote any string that a YAML 1.2 reader would type as a number.
+for _tag, _pattern, _first in _YAML12_RESOLVERS:
+    if _tag != "tag:yaml.org,2002:bool":
+        _Dumper.add_implicit_resolver(_tag, _pattern, list(_first))
 
 
 @dataclass
@@ -182,8 +304,8 @@ def parse(text: str) -> tuple[Frontmatter, str]:
         return {}, body
 
     try:
-        data = yaml.safe_load(block)
-    except yaml.YAMLError as exc:
+        data = yaml.load(block, Loader=_Loader)  # noqa: S506
+    except (yaml.YAMLError, ValueError) as exc:
         msg = f"invalid YAML in frontmatter: {exc}"
         raise FrontmatterError(msg) from exc
 
@@ -303,6 +425,96 @@ def as_date(value: Any) -> dt.date | None:  # noqa: ANN401
     return None
 
 
+_DATE_RE = re.compile(r"\d{4}-\d{2}-\d{2}")
+_DATETIME_RE = re.compile(
+    r"\d{4}-\d{2}-\d{2}[Tt]\d{2}:\d{2}:\d{2}(\.\d+)?([Zz]|[+-]\d{2}:\d{2})",
+)
+
+
+def is_blank(value: Any) -> bool:  # noqa: ANN401
+    """Whether OKF §11.2 reads a value as an absent key."""
+    return value is None or value in ("", [])
+
+
+def as_list(value: Any) -> list[Any]:  # noqa: ANN401
+    """Read a list field, accepting one item in place of a list (OKF §11.2)."""
+    if is_blank(value):
+        return []
+    return value if isinstance(value, list) else [value]
+
+
+def as_instant(value: Any) -> dt.datetime | None:  # noqa: ANN401
+    """Read an OKF timestamp (§5) as an aware date-time.
+
+    Args:
+        value: A string or a native YAML date or date-time.
+
+    Returns:
+        The instant, with a date meaning 00:00 UTC. ``None`` when the value is
+        absent, malformed or a date-time without an offset.
+
+    """
+    if isinstance(value, dt.datetime):
+        return value if value.tzinfo else None
+    if isinstance(value, dt.date):
+        return dt.datetime.combine(value, dt.time(), dt.UTC)
+    return _instant_from_text(value.strip()) if isinstance(value, str) else None
+
+
+def _instant_from_text(text: str) -> dt.datetime | None:
+    """Read a quoted OKF date or date-time, ``None`` when it is not one."""
+    try:
+        if _DATE_RE.fullmatch(text):
+            return dt.datetime.combine(dt.date.fromisoformat(text), dt.time(), dt.UTC)
+        if _DATETIME_RE.fullmatch(text):
+            return dt.datetime.fromisoformat(text.upper())
+    except ValueError:
+        return None
+    return None
+
+
+def duplicate_keys(text: str) -> list[str]:
+    """List the mapping keys that a frontmatter block declares twice (OKF §4).
+
+    Parsing keeps the last value, so that one bad article does not stop an index
+    run. ``kb-health`` calls this to report the fault.
+
+    Args:
+        text: The full contents of a markdown file.
+
+    Returns:
+        Each repeated key once, in document order. Empty when the block is
+        absent or does not parse.
+
+    """
+    try:
+        block, _ = _split(text)
+        root = None if block is None else yaml.compose(block, Loader=_Loader)
+    except FrontmatterError, yaml.YAMLError:
+        return []
+
+    found: dict[str, None] = {}
+    pending: list[yaml.Node] = [] if root is None else [root]
+    visited: set[int] = set()
+    while pending:
+        node = pending.pop(0)
+        if id(node) in visited:  # an alias can point back at its own anchor
+            continue
+        visited.add(id(node))
+        if isinstance(node, yaml.MappingNode):
+            seen: set[tuple[str, str]] = set()
+            for key, value in node.value:
+                if isinstance(key, yaml.ScalarNode):
+                    identity = (key.tag, key.value)
+                    if identity in seen:
+                        found[key.value] = None
+                    seen.add(identity)
+                pending.append(value)
+        elif isinstance(node, yaml.SequenceNode):
+            pending.extend(node.value)
+    return list(found)
+
+
 def source_resources(frontmatter: Frontmatter) -> list[str]:
     """Extract source paths, accepting both the OKF and legacy shapes.
 
@@ -319,6 +531,8 @@ def source_resources(frontmatter: Frontmatter) -> list[str]:
 
     """
     sources = frontmatter.get("sources")
+    if isinstance(sources, dict):  # one mapping stands for a list of one
+        sources = [sources]
     if isinstance(sources, list):
         resources: list[str] = []
         for entry in sources:
@@ -332,3 +546,47 @@ def source_resources(frontmatter: Frontmatter) -> list[str]:
     if isinstance(legacy, list):
         return [str(item) for item in legacy]
     return []
+
+
+def superseded_by_value(frontmatter: Frontmatter) -> str | None:
+    """Read the ``superseded_by`` path field (OKF §5.4).
+
+    Args:
+        frontmatter: The parsed frontmatter mapping.
+
+    Returns:
+        The value as a string, or ``None`` when it is absent or blank.
+
+    """
+    value = frontmatter.get(SUPERSEDED_BY)
+    return None if is_blank(value) else str(value)
+
+
+def _resource_of(entry: Any) -> str | None:  # noqa: ANN401
+    """Read ``resource`` from a mapping, ignoring anything else."""
+    if not isinstance(entry, dict):
+        return None
+    value = entry.get("resource")
+    return None if is_blank(value) else str(value)
+
+
+def path_field_values(frontmatter: Frontmatter) -> list[str]:
+    """List the values of every field that holds a path (OKF §6.2).
+
+    Args:
+        frontmatter: The parsed frontmatter mapping.
+
+    Returns:
+        The values of ``resource``, ``sources[].resource``, ``computation``,
+        ``executor.resource``, ``attester.resource`` and ``superseded_by``, in
+        that order. Blank values and entries that are not mappings are skipped.
+
+    """
+    values: list[str | None] = [_resource_of(frontmatter)]
+    values.extend(source_resources(frontmatter))
+    computation = frontmatter.get(COMPUTATION)
+    values.append(None if is_blank(computation) else str(computation))
+    values.append(_resource_of(frontmatter.get(EXECUTOR)))
+    values.append(_resource_of(frontmatter.get(ATTESTER)))
+    values.append(superseded_by_value(frontmatter))
+    return [value for value in values if value]

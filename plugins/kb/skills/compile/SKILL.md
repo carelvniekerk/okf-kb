@@ -8,7 +8,7 @@ description: >
   the indexes, runs the health check and commits. Use when the user says
   "compile", "update the wiki" or "process new sources".
 disable-model-invocation: true
-allowed-tools: Read Write Edit Bash(kb-*) Bash(git log *) Bash(git diff *) Bash(git status *) Bash(git show *) Bash(git add *) Bash(git rm *) Bash(git commit *) Bash(basename *) Bash(date *) Bash(rg *) mcp__savvy-progress__progress
+allowed-tools: Read Write Edit Bash(kb-*) Bash(kb-log add *) Bash(git log *) Bash(git diff *) Bash(git status *) Bash(git show *) Bash(git add *) Bash(git rm *) Bash(git commit *) Bash(basename *) Bash(date *) Bash(rg *) mcp__savvy-progress__progress
 ---
 
 # Compile
@@ -40,12 +40,14 @@ The wiki is only as trustworthy as its link to the sources, so the rule that gov
   Where you draw a connection between sources, write it as an inference ("Taken together, A and B suggest...") and put it under `## 🔮 Open Questions` when it is uncertain.
 - Never write `verified`.
   Absent means unverified, which is the honest state, and only `/kb:verify` may add it.
-- Never hand-edit an `INDEX.md`, because `kb-index` generates them.
+- Never hand-edit an index file, because `kb-index` generates them.
 - Prose follows `${CLAUDE_PLUGIN_ROOT}/references/house-style.md`.
 
 ## 0. Resolve the bundle's paths
 
-Run `kb-doctor paths`.
+Run `kb-doctor --min-version 0.2.0`.
+Any non-zero exit means the installed okf-kb is older than this plugin needs, so stop, tell the user to reinstall it as the README describes, and do not write an install command yourself.
+Then run `kb-doctor paths`.
 Its `wiki`, `raw` and `log` values are what this skill calls `<wiki>`, `<raw>` and `<log>`, and they are not always `wiki/` and `raw/`.
 Run every command below from the bundle root it prints.
 
@@ -154,9 +156,10 @@ Follow the article format in the bundle's `CLAUDE.md`, and also:
 
 - set `type`, `title` and a one-sentence `description` that reads on its own, because the indexes are generated from it;
 - set `source_type` to the classification;
-- add a `sources` entry per raw source with `id` (kebab-case, unique in the article), `resource` (the root-relative path), `title`, `author` and `last_modified`;
-- stamp `generated` with your model id, an ISO 8601 UTC timestamp and `skill: compile@<version>`, then `commit` once committed;
-- leave `status` at `stable` unless the article is genuinely `draft` or `deprecated`, and add `stale_after` when the content is pinned to a moving target such as a library version;
+- add a `sources` entry per raw source with `id` (kebab-case, unique in the article), `resource` (the path from the article's own directory to the source, percent-encoded, such as `../../raw/papers/x.md`; a path with a space is written `my%20file.md`), `title`, `author` (an actor, such as `claude-code/<model id>` or `human:<id>`) and `last_modified`;
+- stamp `generated` with `by: claude-code/<your model id>`, an ISO 8601 UTC timestamp for `at` and `skill: compile@<version>`, then `commit` once committed;
+- leave `status` at `stable` unless the article is genuinely `draft` or `deprecated`. Omit `stale_after` when no review date is known, because §5.5 says not to invent one. On a substantial rewrite, revisit an existing `stale_after` and ask whether the date still fits the new content;
+- when a new article replaces an older one, set `status: deprecated` on the old article and `superseded_by` to the new article's path, written from the old article's own directory (`./new.md`), because `kb-search` follows it to the replacement;
 - wrap the content in `<!-- source: <path> -->` ... `<!-- /source -->` markers.
 
 Find `<version>` once per run, so a bad article can be traced to the copy of this skill that wrote it.
@@ -178,7 +181,8 @@ If neither gives a hash, write a bare `skill: compile` rather than inventing one
 ### Metadata after every integration
 
 - Add the source to `sources` if it is not there.
-- Re-stamp `generated`, because a substantive rewrite is a new generation event.
+- Re-stamp `generated`, because a substantive rewrite is a new generation event. `generated.at` changes only with the content: a format, whitespace or link repair does not move it, because it decides whether an earlier `verified` entry is still current.
+- If you move or rename an article, run `kb-provenance relink` to see which `sources[].resource` paths no longer resolve from the new place, then `kb-provenance relink --write` to repair only those lines.
 - Set `date_updated` to today and add the source to `## Sources` as a markdown link.
 - Update `## Related Articles` and add backlinks in both directions between articles that now reference each other.
 - If an article landed in a `<wiki>` subdirectory with no `[directories]` entry in `okf.toml`, add one with a display title and place it in the best-fitting `[[groups]]` entry.
@@ -190,29 +194,29 @@ If neither gives a hash, write a bare `skill: compile` rather than inventing one
 kb-index --stamp-compiled
 ```
 
-This rewrites every `INDEX.md` and moves the compile-date badge to today.
+This rewrites every index file and moves the compile-date badge to today.
 This skill is the only caller allowed to pass `--stamp-compiled`, because the badge records when the wiki was last compiled, not when `kb-index` last ran.
 
 ## 7. Run the health check
 
 Run `kb-health`.
 If it exits 0, run `kb-index --stamp-compiled --health-passing`, keeping `--stamp-compiled` so the date is set explicitly.
-If it fails, fix what it reports and re-run until it exits 0.
+If it fails, fix the findings of level `error` and re-run until it exits 0.
+Clean means no findings of level `error`. Warnings and info findings do not fail the run, so report them without blocking on them.
 Never pass `--health-passing` without an exit-0 run in this session.
 
 ## 8. Append to the log
 
-Append to `<log>`:
+Add the entry with `kb-log add`, which writes today's date and puts the entry at the top of its date section.
+Pass one `--line` for each line of the body:
 
-```markdown
-## [YYYY-MM-DD] 📚 compile | <brief title>
-
-**Sources processed:**
-- 🆕 `<raw>/new-source.md` (technical): created [New Article](./path/article.md)
-- 🔄 `<raw>/updated-source.md` (experiment): updated [Existing Article](./path/article.md)
-- 🗑️ `<raw>/removed-source.md`: pruned content from [Article](./path/article.md), 2 sources remaining
-
-**Decisions:** create or update choices, and the reasoning behind any classification that was not obvious.
+```bash
+kb-log add --type compile --title "<brief title>" \
+  --line "**Sources processed:**" \
+  --line "- 🆕 \`<raw>/new-source.md\` (technical): created [New Article](./path/article.md)" \
+  --line "- 🔄 \`<raw>/updated-source.md\` (experiment): updated [Existing Article](./path/article.md)" \
+  --line "- 🗑️ \`<raw>/removed-source.md\`: pruned content from [Article](./path/article.md), 2 sources remaining" \
+  --line "**Decisions:** create or update choices, and the reasoning behind any classification that was not obvious."
 ```
 
 ## 9. Commit

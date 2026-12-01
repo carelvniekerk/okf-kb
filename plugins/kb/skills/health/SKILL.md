@@ -19,6 +19,9 @@ This skill fixes nothing, so the user decides what changes.
 
 1. Run `kb-doctor paths`, then `kb-health`.
    `kb-health` checks broken links and images, missing image directories, articles without a Sources section, stale source links and orphans, and writes a report to `<output>/health-<YYYY-MM-DD-HHMM>.md`.
+   It also checks each page and index against OKF v0.3 and groups the findings by level as errors, warnings and info.
+   Info findings include `I-stale` (past `stale_after`), `I-superseded` (a verification older than the content) and `I-ext` (an extension key without the `x-` prefix).
+   Only errors set a non-zero exit status, and clean means no findings of level `error`.
    Read the report.
 2. Review what the automated checks cannot see:
    - concepts the articles use but no article defines, using `kb-search` to confirm the absence;
@@ -33,9 +36,9 @@ This skill fixes nothing, so the user decides what changes.
 Put the most serious finding first, even when there are few.
 Group findings by severity:
 
-- **Blocking**: broken links or images, where content is broken now.
-- **Important**: missing Sources sections, stale content, contradictions.
-- **Suggestions**: missing articles for concepts, structural improvements.
+- **Blocking**: findings of level `error` and broken links or images, where content is broken now.
+- **Important**: findings of level `warning`, missing Sources sections, stale content, contradictions.
+- **Suggestions**: findings of level `info`, missing articles for concepts, structural improvements.
 
 Give each finding its file path and one concrete next step.
 Tag findings from step 2 by confidence: a contradiction you confirmed by reading both passages is stated plainly, and one inferred from summaries or search snippets is tagged [Likely] or [Guessing].

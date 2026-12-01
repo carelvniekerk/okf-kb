@@ -24,7 +24,7 @@ from mcp.server.mcpserver.exceptions import ToolError
 from mcp.types import ToolAnnotations
 from pydantic import Field
 
-from okf_kb import config, doctor, graph, read
+from okf_kb import article, config, doctor, graph, read
 from okf_kb import search as search_mod
 
 #: Registered name. The plugin's ``.mcp.json`` and the desktop config use it
@@ -131,14 +131,20 @@ def search(  # noqa: PLR0913, PLR0917
     ] = False,
     include_deprecated: Annotated[  # noqa: FBT002
         bool,
-        Field(description="Keep articles marked status: deprecated."),
+        Field(
+            description="Keep articles whose status is not draft or stable. "
+            "Each carries `superseded_by` and its replacement is not added.",
+        ),
     ] = False,
 ) -> dict[str, Any]:
     """BM25 search across the wikis in scope, ranked as one corpus.
 
     Call before answering from training data. Each result carries `bundle`,
     `rel`, `title`, `description`, `score` and a `snippet`; pass `rel` and
-    `bundle` to `read`.
+    `bundle` to `read`. It also carries `status`, `tier` (the trust tier) and
+    `freshness`. A deprecated hit is replaced by its successor, which lists the
+    articles it stands for in `replaces`. With `include_deprecated`, a
+    deprecated hit carries `superseded_by`, the article that replaces it.
     """
     results = search_mod.search(
         query,
@@ -149,7 +155,10 @@ def search(  # noqa: PLR0913, PLR0917
         include_deprecated=include_deprecated,
         fields=search_mod.Field.TITLE if titles_only else search_mod.Field.BODY,
     )
-    return {"results": results}
+    found: dict[str, Any] = {"results": results}
+    if warnings := article.legacy_warnings(_bundles(kb)):
+        found["warnings"] = warnings
+    return found
 
 
 @server.tool(title="Follow links and backlinks", annotations=_READ_ONLY)
@@ -215,6 +224,10 @@ def read_article(
 ) -> str:
     """Read one wiki article, or one section of it.
 
+    The second line is the standing line: `status`, `trust` tier and
+    `freshness`. It is built from the whole file, so it also appears with
+    `section` and `strip_frontmatter`.
+
     Pass the result's `bundle` as `kb` when the same path could exist in more
     than one bundle. Refuses anything that is not a markdown file inside a wiki
     in scope.
@@ -228,7 +241,7 @@ def read_article(
         )
     except read.ReadError as exc:
         raise ToolError(str(exc)) from exc
-    return f"==> {bundle.name}: {rel} <==\n{text.rstrip()}"
+    return read.render(bundle, rel, text)
 
 
 def main() -> None:

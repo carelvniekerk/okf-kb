@@ -12,7 +12,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from okf_kb import health
+from okf_kb import conformance, frontmatter, health
 
 VALID_ARTICLE = """\
 ---
@@ -45,14 +45,14 @@ def _write(wiki: Path, name: str, text: str) -> Path:
 
 
 def test_is_article_accepts_ordinary_article():
-    assert health.is_article(Path("wiki/flash-attention.md"))
+    assert frontmatter.is_article(Path("wiki/flash-attention.md"))
 
 
 def test_is_article_rejects_reserved_and_partials():
-    assert not health.is_article(Path("wiki/INDEX.md"))
-    assert not health.is_article(Path("wiki/log.md"))
-    assert not health.is_article(Path("wiki/_partial.md"))
-    assert not health.is_article(Path("wiki/notes.txt"))
+    assert not frontmatter.is_article(Path("wiki/INDEX.md"))
+    assert not frontmatter.is_article(Path("wiki/log.md"))
+    assert not frontmatter.is_article(Path("wiki/_partial.md"))
+    assert not frontmatter.is_article(Path("wiki/notes.txt"))
 
 
 # -- check_okf_conformance ---------------------------------------------------
@@ -118,50 +118,35 @@ def test_okf_conformance_reports_every_offender(tmp_path):
     assert len(health.check_okf_conformance(tmp_path)) == 2
 
 
-# -- check_staleness ---------------------------------------------------------
+# -- staleness (conformance I-stale) ----------------------------------------
 
 
-def test_passed_stale_after_is_reported(tmp_path):
-    _write(
+def _stale(tmp_path, block) -> list[conformance.Finding]:
+    text = f"---\ntype: concept\n{block}---\n\n# Alpha\n"
+    found = conformance.check_concept(
+        tmp_path / "alpha.md",
+        text,
         tmp_path,
-        "alpha.md",
-        "---\ntype: concept\nstale_after: 2020-01-01\n---\n\n# Alpha\n",
+        legacy=False,
     )
-    issues = health.check_staleness(tmp_path)
-    assert len(issues) == 1
-    assert "alpha.md" in issues[0]
-    assert "2020-01-01" in issues[0]
+    return [f for f in found if f.code == "I-stale"]
+
+
+def test_passed_stale_after_is_info(tmp_path):
+    found = _stale(tmp_path, "stale_after: 2020-01-01\n")
+
+    assert len(found) == 1
+    assert found[0].level == conformance.Level.INFO
+    assert "2020-01-01" in found[0].message
 
 
 def test_future_stale_after_is_silent(tmp_path):
-    _write(
-        tmp_path,
-        "alpha.md",
-        "---\ntype: concept\nstale_after: 2999-01-01\n---\n\n# Alpha\n",
-    )
-    assert health.check_staleness(tmp_path) == []
+    assert _stale(tmp_path, "stale_after: 2999-01-01\n") == []
 
 
 def test_absent_stale_after_is_not_stale(tmp_path):
     """No expiry means none was ever set, not that the content is fresh."""
-    _write(tmp_path, "alpha.md", VALID_ARTICLE)
-    assert health.check_staleness(tmp_path) == []
-
-
-def test_stale_articles_are_reported_oldest_first(tmp_path):
-    _write(
-        tmp_path,
-        "a.md",
-        "---\ntype: concept\nstale_after: 2021-06-01\n---\n\n# A\n",
-    )
-    _write(
-        tmp_path,
-        "b.md",
-        "---\ntype: concept\nstale_after: 2019-06-01\n---\n\n# B\n",
-    )
-    issues = health.check_staleness(tmp_path)
-    assert "b.md" in issues[0]
-    assert "a.md" in issues[1]
+    assert _stale(tmp_path, "") == []
 
 
 # -- trust_tiers -------------------------------------------------------------
@@ -227,7 +212,7 @@ def test_stale_source_files_reads_okf_sources(tmp_path):
         "alpha.md",
         "---\ntype: concept\nsources:\n  - resource: raw/missing.md\n---\n\n# Alpha\n",
     )
-    issues = health.check_stale_source_files(wiki, tmp_path)
+    issues = health.check_stale_source_files(wiki, tmp_path, legacy=True)
     assert len(issues) == 1
     assert "raw/missing.md" in issues[0]
 
@@ -237,7 +222,7 @@ def test_stale_source_files_silent_when_source_exists(tmp_path):
     (tmp_path / "raw" / "alpha.md").write_text("source", encoding="utf-8")
     wiki = tmp_path / "wiki"
     _write(wiki, "alpha.md", VALID_ARTICLE)
-    assert health.check_stale_source_files(wiki, tmp_path) == []
+    assert health.check_stale_source_files(wiki, tmp_path, legacy=True) == []
 
 
 def test_stale_source_files_does_not_depend_on_the_working_directory(
@@ -256,7 +241,7 @@ def test_stale_source_files_does_not_depend_on_the_working_directory(
 
     monkeypatch.chdir(wiki / "nested")
 
-    assert health.check_stale_source_files(wiki, tmp_path) == []
+    assert health.check_stale_source_files(wiki, tmp_path, legacy=True) == []
 
 
 # -- check_source_files_frontmatter ------------------------------------------

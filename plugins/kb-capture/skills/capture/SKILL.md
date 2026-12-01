@@ -10,7 +10,7 @@ description: >
   "meeting note", including a meeting for a named client from yesterday or from
   just now.
 disable-model-invocation: true
-allowed-tools: Read Write Edit Bash(kb-search *) Bash(kb-doctor paths) Bash(git add *) Bash(git commit *) Bash(date *) mcp__claude_ai_Google_Calendar__list_events mcp__claude_ai_Gmail__search_threads mcp__claude_ai_Microsoft_365__outlook_calendar_search mcp__claude_ai_Microsoft_365__outlook_email_search
+allowed-tools: Read Write Edit Bash(kb-search *) Bash(kb-doctor paths) Bash(kb-doctor --min-version *) Bash(kb-log add *) Bash(git add *) Bash(git commit *) Bash(date *) mcp__claude_ai_Google_Calendar__list_events mcp__claude_ai_Gmail__search_threads mcp__claude_ai_Microsoft_365__outlook_calendar_search mcp__claude_ai_Microsoft_365__outlook_email_search
 argument-hint: "note | brief | meeting [path/to/notes.md] [client and day]"
 ---
 
@@ -46,8 +46,9 @@ These apply to every capture type.
 
 ## 1. Resolve paths and the capture type
 
-Run `kb-doctor paths`.
+Run `kb-doctor --min-version 0.2.0`. Any non-zero exit means the installed okf-kb is older than this plugin needs, so stop, tell the user to reinstall it as the README describes, and do not write an install command yourself. Then run `kb-doctor paths`.
 Its `raw` and `log` values are what the procedures call `<raw>` and `<log>`.
+A procedure that logs an entry uses `kb-log add`, never a hand-written heading.
 Take today's date and the time from `date +%Y-%m-%d` and `date +%H:%M`.
 
 If $ARGUMENTS begins with `note`, `brief` or `meeting`, use that type.

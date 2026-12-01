@@ -7,21 +7,23 @@ Checks that can be performed without LLM judgment:
 - Missing raw/images/<stem>/ subdirectories for documents that reference images
 - Articles with no Sources section
 - Sources sections pointing to raw/ files that no longer exist
-- OKF v0.2 §11 conformance (parseable frontmatter carrying a ``type``)
-- Article-bearing directories missing their generated ``INDEX.md``
+- OKF §11 conformance (parseable frontmatter carrying a ``type``)
+- Article-bearing directories missing their generated index file
 
 Frontmatter is read exclusively through :mod:`okf_kb.frontmatter`, so
 every check transparently accepts both the legacy ``source_files`` list and the
 OKF ``sources`` list-of-mappings shape.
 
-Writes a timestamped report to output/health-<YYYY-MM-DD-HHMM>.md.
-Exits non-zero if any issues are found (suitable for use as a git hook).
+Writes a timestamped report to output/health-<YYYY-MM-DD-HHMM>.md. The report
+groups every finding by level: errors, warnings and info. The OKF conformance
+rules live in :mod:`okf_kb.conformance`, and the checks here keep reporting as
+errors. Only an error makes the command exit non-zero (suitable for a git hook).
 """
 
 from __future__ import annotations
 
 import re
-from datetime import date, datetime
+from datetime import UTC, datetime
 
 # Typer resolves these annotations at runtime to parse CLI arguments, so
 # Path cannot move into a type-checking block.
@@ -31,8 +33,17 @@ from urllib.parse import unquote
 
 import typer
 
-from okf_kb import config, frontmatter, links
-from okf_kb.frontmatter import is_article
+from okf_kb import config, conformance, frontmatter, links
+from okf_kb.article import (
+    INDEX_FILENAME,
+    TIER_HUMAN,
+    TIER_MACHINE,
+    TIER_UNVERIFIED,
+    bundle_version,
+    find_index,
+    is_legacy,
+    standing,
+)
 from okf_kb.graph import Graph
 
 app = typer.Typer(help="Run automated health checks on the knowledge base wiki.")
@@ -48,10 +59,11 @@ def iter_articles(wiki_dir: Path) -> list[Path]:
         wiki_dir: Path to the wiki directory.
 
     Returns:
-        Sorted paths of every markdown file for which :func:`is_article` holds.
+        Sorted paths of every article, by the one rule in
+        :func:`okf_kb.frontmatter.iter_articles`.
 
     """
-    return [p for p in sorted(wiki_dir.rglob("*.md")) if is_article(p)]
+    return list(frontmatter.iter_articles(wiki_dir))
 
 
 def _frontmatter_of(md_file: Path) -> frontmatter.Frontmatter:
@@ -79,11 +91,11 @@ def _frontmatter_of(md_file: Path) -> frontmatter.Frontmatter:
 def check_wiki_links(wiki_dir: Path) -> list[str]:
     """Find broken internal markdown links in wiki articles."""
     issues = []
-    for md_file in sorted(wiki_dir.rglob("*.md")):
+    for md_file in frontmatter.iter_markdown(wiki_dir):
         text = md_file.read_text(encoding="utf-8")
         for target in links.targets(text):
-            resolved = links.resolve(target, md_file)
-            if not resolved.exists():
+            resolved = links.resolve(target, md_file, wiki_dir)
+            if not links.exists(resolved, wiki_dir):
                 rel = md_file.relative_to(wiki_dir.parent)
                 issues.append(f"Broken link in `{rel}`: `{target}`")
     return issues
@@ -95,14 +107,14 @@ def check_image_refs(scan_dirs: list[Path], root: Path) -> list[str]:
     for scan_dir in scan_dirs:
         if not scan_dir.exists():
             continue
-        for md_file in sorted(scan_dir.rglob("*.md")):
+        for md_file in frontmatter.iter_markdown(scan_dir):
             text = md_file.read_text(encoding="utf-8")
             for match in re.finditer(r"!\[[^\]]*\]\(([^)]+)\)", text):
                 src = match.group(1)
-                if src.startswith("http"):
+                if links.is_external(src):
                     continue
-                resolved = links.resolve(src, md_file)
-                if not resolved.exists():
+                resolved = links.resolve(src, md_file, scan_dir)
+                if not links.exists(resolved, scan_dir):
                     rel = md_file.relative_to(root)
                     issues.append(f"Broken image in `{rel}`: `{src}`")
     return issues
@@ -135,7 +147,7 @@ def check_image_subdirs(
 
 
 def check_okf_conformance(wiki_dir: Path) -> list[str]:
-    """Check articles against the OKF v0.2 §11 minimum requirements.
+    """Check articles against the OKF §11 minimum requirements.
 
     Every non-reserved markdown file under the wiki must carry parseable
     frontmatter with a non-empty ``type`` key. ``INDEX.md``, ``log.md`` and
@@ -191,9 +203,9 @@ def check_subdir_indexes(wiki_dir: Path) -> list[str]:
     for directory in sorted(with_articles):
         if directory == wiki_dir:
             continue
-        if not (directory / "INDEX.md").is_file():
+        if find_index(directory) is None:
             rel = directory.relative_to(wiki_dir)
-            issues.append(f"Missing `INDEX.md` in `{rel}/` (run `kb-index`)")
+            issues.append(f"Missing `{INDEX_FILENAME}` in `{rel}/` (run `kb-index`)")
     return issues
 
 
@@ -231,44 +243,33 @@ def check_source_files_frontmatter(wiki_dir: Path) -> list[str]:
     return issues
 
 
-def check_staleness(wiki_dir: Path) -> list[str]:
-    """Find articles whose ``stale_after`` date has passed.
+def _finding_line(finding: conformance.Finding) -> str:
+    """Render one finding as a report line: ``- `CODE` path:line: message``."""
+    where = f"{finding.path}:{finding.line}" if finding.line else f"{finding.path}"
+    return f"- `{finding.code}` {where}: {finding.message}"
 
-    OKF §5.5 defines content as stale when today is on or after ``stale_after``.
-    An absent key means the article was never given an expiry, not that it is
-    fresh.
 
-    Args:
-        wiki_dir: Path to the wiki directory.
-
-    Returns:
-        One issue string per stale article, oldest expiry first.
-
-    """
-    today = date.today()  # noqa: DTZ011
-    issues: list[tuple[date, str]] = []
-
-    for md_file in iter_articles(wiki_dir):
-        data = _frontmatter_of(md_file)
-        expiry = frontmatter.as_date(data.get("stale_after"))
-        if expiry is not None and today >= expiry:
-            days = (today - expiry).days
-            issues.append(
-                (
-                    expiry,
-                    f"`{md_file.name}` went stale on {expiry} ({days} day(s) ago)",
-                ),
-            )
-
-    return [text for _, text in sorted(issues)]
+def _grouped(
+    sections: dict[str, list[str]],
+    found: list[conformance.Finding],
+) -> dict[conformance.Level, list[str]]:
+    """Group the findings by level, the older checks first and all as errors."""
+    levels: dict[conformance.Level, list[str]] = {
+        conformance.Level.ERROR: [
+            f"- `{section}` {issue}"
+            for section, issues in sections.items()
+            for issue in issues
+        ],
+        conformance.Level.WARNING: [],
+        conformance.Level.INFO: [],
+    }
+    for finding in found:
+        levels[finding.level].append(_finding_line(finding))
+    return levels
 
 
 def trust_tiers(wiki_dir: Path) -> dict[str, int]:
-    """Count articles in each OKF trust tier (§5.2).
-
-    Tiers are derived from ``verified``, never asserted: an absent key means
-    unverified, a ``human:`` actor means human-reviewed, and anything else that
-    verified it means machine-confirmed.
+    """Count articles in each OKF trust tier (§5.3).
 
     Args:
         wiki_dir: Path to the wiki directory.
@@ -278,38 +279,32 @@ def trust_tiers(wiki_dir: Path) -> dict[str, int]:
         ``human-reviewed``.
 
     """
-    counts = {"unverified": 0, "machine-confirmed": 0, "human-reviewed": 0}
-
+    counts = dict.fromkeys((TIER_UNVERIFIED, TIER_MACHINE, TIER_HUMAN), 0)
+    now = datetime.now(UTC)
     for md_file in iter_articles(wiki_dir):
-        entries = _frontmatter_of(md_file).get("verified")
-        if isinstance(entries, dict):
-            # §11: consumers must treat a bare mapping as a single-element list.
-            entries = [entries]
-        if not isinstance(entries, list) or not entries:
-            counts["unverified"] += 1
-            continue
-        actors = [str(e.get("by", "")) for e in entries if isinstance(e, dict)]
-        key = (
-            "human-reviewed"
-            if any(a.startswith("human:") for a in actors)
-            else "machine-confirmed"
-        )
-        counts[key] += 1
-
+        counts[standing(_frontmatter_of(md_file), now).tier] += 1
     return counts
 
 
-def check_stale_source_files(wiki_dir: Path, root: Path) -> list[str]:
-    """Find declared source paths pointing to raw/ files that don't exist.
+def check_stale_source_files(
+    wiki_dir: Path,
+    root: Path,
+    *,
+    legacy: bool,
+) -> list[str]:
+    """Find declared source paths pointing to files that don't exist.
 
-    Declared resources are repo-root-relative (``raw/...``), since ``raw/`` sits
-    outside the wiki bundle. They must be resolved against the bundle root
-    rather than the working directory, or every one of them reads as missing
-    whenever the command is run from anywhere but the root.
+    A resource resolves from its page (OKF §6). In a bundle that predates v0.3 a
+    path that does not resolve that way is also tried from the wiki root and the
+    repository root, which is how v0.2 wrote them. In a v0.3 bundle a resource
+    that contains whitespace is a scope descriptor (§5.1) and is not checked,
+    because a path with a space is percent-encoded.
 
     Args:
         wiki_dir: Path to the wiki directory.
-        root: The bundle root that declared resources are relative to.
+        root: The bundle root, for the legacy lookups.
+        legacy: Whether the bundle declares a version before OKF v0.3. Required,
+            so that a caller cannot get the lenient reading by leaving it out.
 
     Returns:
         One issue string per declared resource that does not exist.
@@ -319,8 +314,16 @@ def check_stale_source_files(wiki_dir: Path, root: Path) -> list[str]:
     for md_file in iter_articles(wiki_dir):
         data = _frontmatter_of(md_file)
         for item in frontmatter.source_resources(data):
-            path = root / item.strip()
-            if not path.exists():
+            if not legacy and any(ch.isspace() for ch in item.strip()):
+                continue
+            path = links.source_path(
+                item.strip(),
+                md_file,
+                wiki_dir,
+                root,
+                legacy=legacy,
+            )
+            if path is not None and not links.exists(path):
                 rel = md_file.relative_to(wiki_dir)
                 issues.append(
                     f"Stale source_files entry in `{rel}`: `{item.strip()}` "
@@ -374,7 +377,7 @@ def check_sources_listed(wiki_dir: Path) -> list[str]:
         section = body[start:]
 
         for resource in frontmatter.source_resources(_frontmatter_of(md_file)):
-            stem = resource.rsplit("/", 1)[-1]
+            stem = unquote(resource.rsplit("/", 1)[-1])
             if stem not in unquote(section):
                 issues.append(
                     f"`{md_file.name}` declares source `{resource}` "
@@ -388,7 +391,7 @@ def check_stale_sources(wiki_dir: Path) -> list[str]:
     """Find Sources entries pointing to raw/ files that no longer exist."""
     issues = []
     source_pattern = re.compile(r"\[([^\]]+)\]\(((?:\.\.\/)+raw\/[^)]+)\)")
-    for md_file in sorted(wiki_dir.rglob("*.md")):
+    for md_file in frontmatter.iter_markdown(wiki_dir):
         text = md_file.read_text(encoding="utf-8")
         in_sources = False
         for line in text.splitlines():
@@ -401,8 +404,8 @@ def check_stale_sources(wiki_dir: Path) -> list[str]:
                 continue
             for match in source_pattern.finditer(line):
                 raw_link = match.group(2)
-                resolved = links.resolve(raw_link, md_file)
-                if not resolved.exists():
+                resolved = links.resolve(raw_link, md_file, wiki_dir)
+                if not links.exists(resolved, wiki_dir):
                     rel = md_file.relative_to(wiki_dir)
                     issues.append(
                         f"Stale source in `{rel}`: `{raw_link}` does not exist",
@@ -441,13 +444,16 @@ def main(
     ] = None,
     fail_on_issues: Annotated[  # noqa: FBT002
         bool,
-        typer.Option("--fail/--no-fail", help="Exit non-zero if issues found."),
+        typer.Option(
+            "--fail/--no-fail",
+            help="Exit non-zero if error-level findings exist.",
+        ),
     ] = True,
 ) -> None:
     """Run automated health checks and write a timestamped report to output/.
 
     Raises:
-        Exit: With status 1 when issues are found and ``--fail`` is in effect.
+        Exit: With status 1 on an error-level finding when ``--fail`` is set.
 
     """
     wiki_dir = config.resolve_dir(wiki_dir, "wiki")
@@ -458,6 +464,7 @@ def main(
     # it was invoked. Falls back to the wiki's parent when the directories were
     # passed explicitly and there is no bundle to discover.
     root = config.find_root() or wiki_dir.parent
+    legacy = is_legacy(bundle_version(config.bundle_for_wiki(wiki_dir).config))
 
     output_dir.mkdir(parents=True, exist_ok=True)
     image_base = raw_dir / "images"
@@ -477,12 +484,17 @@ def main(
         "Articles Missing Sources Section": check_sources_sections(wiki_dir),
         "Stale Source Links": check_stale_sources(wiki_dir),
         "Missing source_files Frontmatter": check_source_files_frontmatter(wiki_dir),
-        "Stale source_files Entries": check_stale_source_files(wiki_dir, root),
-        "Stale Content (stale_after passed)": check_staleness(wiki_dir),
+        "Stale source_files Entries": check_stale_source_files(
+            wiki_dir,
+            root,
+            legacy=legacy,
+        ),
         "Sources Declared But Not Linked": check_sources_listed(wiki_dir),
     }
 
-    total_issues = sum(len(v) for v in sections.values())
+    found = conformance.check_wiki(wiki_dir, root, legacy=legacy)
+    levels = _grouped(sections, found)
+    errors = len(levels[conformance.Level.ERROR])
     timestamp = datetime.now().strftime("%Y-%m-%d-%H%M")
     report_path = output_dir / f"health-{timestamp}.md"
 
@@ -490,19 +502,27 @@ def main(
     lines = [
         f"# Wiki Health Report — {timestamp}",
         "",
-        f"**Total issues:** {total_issues}",
+        f"**Total issues:** {errors}",
         "",
-        "## Trust tiers (OKF §5.2) — informational",
+        "## Trust tiers (OKF §5.3) — informational",
         "",
-        "Derived from `verified`, not asserted. An unverified article is not a",
-        "defect; it simply has not been read back against its sources by a human.",
-        "Use `/kb:verify` to record a sign-off.",
+        "Derived from the current `verified` events, not asserted. An unverified",
+        "article is not a defect; it simply has not been read back against its",
+        "sources by a human. Use `/kb:verify` to record a sign-off.",
         "",
         f"- unverified: {tiers['unverified']}",
         f"- machine-confirmed: {tiers['machine-confirmed']}",
         f"- human-reviewed: {tiers['human-reviewed']}",
         "",
     ]
+    for name, level in (
+        ("Errors", conformance.Level.ERROR),
+        ("Warnings", conformance.Level.WARNING),
+        ("Info", conformance.Level.INFO),
+    ):
+        lines.extend([f"## {name} — {len(levels[level])}", ""])
+        lines.extend(levels[level] or ["_None._"])
+        lines.append("")
     for section, issues in sections.items():
         status = "OK" if not issues else f"{len(issues)} issue(s)"
         lines.append(f"## {section} — {status}")
@@ -516,8 +536,12 @@ def main(
     report_path.write_text("\n".join(lines), encoding="utf-8")
     typer.echo(f"Health report written to {report_path}")
 
-    if total_issues:
-        typer.echo(f"Found {total_issues} issue(s). See report for details.")
+    warnings = len(levels[conformance.Level.WARNING])
+    infos = len(levels[conformance.Level.INFO])
+    if warnings or infos:
+        typer.echo(f"{warnings} warning(s), {infos} note(s). See report for details.")
+    if errors:
+        typer.echo(f"Found {errors} error(s). See report for details.")
         if fail_on_issues:
             raise typer.Exit(1)
     else:

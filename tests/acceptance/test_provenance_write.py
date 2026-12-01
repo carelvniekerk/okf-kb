@@ -65,9 +65,9 @@ def test_ac_8_write_stamps_sources_and_generated_and_keeps_the_body(bundle):
     document = frontmatter.load(article)
     data = document.frontmatter
     assert "source_files" not in data
-    entry = _entry(document, "raw/papers/x.md")
+    entry = _entry(document, "../raw/papers/x.md")
     assert {"id", "title", "last_modified"} <= set(entry)
-    assert data["generated"]["by"] == "claude-opus-4-6"
+    assert data["generated"]["by"] == "claude-code/claude-opus-4-6"
     assert data["generated"]["at"].endswith("Z")
     assert sha.startswith(data["generated"]["commit"])
     assert data["status"] == "stable"
@@ -93,9 +93,12 @@ def test_ac_9_author_is_written_only_when_the_commit_names_a_model(bundle):
 
     assert result.exit_code == 0, result.output
     document = frontmatter.load(article)
-    assert "author" not in _entry(document, "raw/notes/plain.md")
-    assert "author" not in _entry(document, "raw/papers/p.md")
-    assert _entry(document, "raw/research/r.md")["author"] == "claude-opus-4-6"
+    assert "author" not in _entry(document, "../raw/notes/plain.md")
+    assert "author" not in _entry(document, "../raw/papers/p.md")
+    assert (
+        _entry(document, "../raw/research/r.md")["author"]
+        == "claude-code/claude-opus-4-6"
+    )
     assert "human:carel" not in article.read_text(encoding="utf-8")
 
 
@@ -159,7 +162,7 @@ def test_ac_13_renamed_zones_drive_rename_tracking(tmp_path, monkeypatch):
     assert result.exit_code == 0, result.output
     document = frontmatter.load(tmp_path / "articles" / "b.md")
     assert created.startswith(document.frontmatter["generated"]["commit"])
-    assert _entry(document, "notes/papers/x.md")["id"]
+    assert _entry(document, "../notes/papers/x.md")["id"]
 
 
 def test_ac_13_no_zone_literal_is_a_default_argument():

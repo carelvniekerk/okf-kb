@@ -8,7 +8,7 @@ description: >
   a URL, a document path or a file already in the raw zone and wants it added to
   the knowledge base. YouTube videos belong to /kb-video:video.
 disable-model-invocation: true
-allowed-tools: Read Edit Bash(kb-ingest *) Bash(kb-doctor) Bash(kb-doctor *) Bash(git add *) Bash(git commit *) Bash(date *)
+allowed-tools: Read Edit Bash(kb-ingest *) Bash(kb-doctor) Bash(kb-doctor *) Bash(kb-log add *) Bash(git add *) Bash(git commit *) Bash(date *)
 argument-hint: <arXiv id, URL, document path, or a file in the raw zone>
 ---
 
@@ -22,7 +22,7 @@ Do not use WebFetch to save a page: it returns a model's rendering of the page, 
 
 ## Workflow
 
-1. Run `kb-doctor paths`.
+1. Run `kb-doctor --min-version 0.2.0`. Any non-zero exit means the installed okf-kb is older than this plugin needs, so stop, tell the user to reinstall it as the README describes, and do not write an install command yourself. Then run `kb-doctor paths`.
    Its `raw` and `log` values are what this skill calls `<raw>` and `<log>`.
    Run the commands below from the bundle root it prints.
 2. Pick the row for the argument, run its command and read the output for warnings:
@@ -42,8 +42,7 @@ Do not use WebFetch to save a page: it returns a model's rendering of the page, 
    A legacy `.doc` or `.ppt` is not supported: ask the user to save it as `.docx` or `.pptx` first.
    An arXiv warning about few section headings means the conversion is likely incomplete: tell the user, and offer to delete the markdown and re-ingest from the PDF.
 3. Commit what the command wrote: `git add <raw> && git commit -m "ingest: <short description>"`.
-4. Append one line to `<log>` with the Edit tool, keeping the existing entries:
-   `## [YYYY-MM-DD] 📥 ingest | <arXiv id: title, file name or page title>`
+4. Add one entry with `kb-log add --type ingest --title "<arXiv id: title, file name or page title>"`, which writes today's date and keeps the existing entries.
 5. Ask whether to compile the new source now or later.
 
 If the argument is missing or ambiguous, ask which source the user means.

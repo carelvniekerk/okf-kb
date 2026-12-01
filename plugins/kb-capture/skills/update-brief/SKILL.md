@@ -7,7 +7,7 @@ description: >
   mood. Use when the user asks to update, refresh or add to today's brief. Starting
   a new day belongs to /kb-capture:capture brief.
 disable-model-invocation: true
-allowed-tools: Read Edit Bash(kb-doctor paths) Bash(git add *) Bash(git commit *) Bash(date *) mcp__claude_ai_Google_Calendar__list_events mcp__claude_ai_Gmail__search_threads mcp__claude_ai_Microsoft_365__outlook_calendar_search mcp__claude_ai_Microsoft_365__outlook_email_search
+allowed-tools: Read Edit Bash(kb-doctor paths) Bash(kb-doctor --min-version *) Bash(git add *) Bash(git commit *) Bash(date *) mcp__claude_ai_Google_Calendar__list_events mcp__claude_ai_Gmail__search_threads mcp__claude_ai_Microsoft_365__outlook_calendar_search mcp__claude_ai_Microsoft_365__outlook_email_search
 argument-hint: "[refresh | add]"
 ---
 
@@ -36,7 +36,7 @@ This is the only way to add to a brief during the day, so edit the existing sect
 
 ## 1. Find today's brief
 
-Run `kb-doctor paths` and take `<raw>` from its `raw` value, and today's date from `date +%Y-%m-%d`.
+Run `kb-doctor --min-version 0.2.0`. Any non-zero exit means the installed okf-kb is older than this plugin needs, so stop, tell the user to reinstall it as the README describes, and do not write an install command yourself. Then run `kb-doctor paths` and take `<raw>` from its `raw` value, and today's date from `date +%Y-%m-%d`.
 If `<raw>/daily-briefs/YYYY-MM-DD.md` does not exist, stop and say: "No brief for today yet. Run `/kb-capture:capture brief` first."
 Never create a brief from this skill.
 Read the file fully before changing anything.

@@ -21,9 +21,10 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
+import pytest
 from typer.testing import CliRunner
 
-from okf_kb import config, ingest, okf, provenance, search, stats
+from okf_kb import config, frontmatter, ingest, okf, provenance, search, stats
 
 # --------------------------------------------------------------------------
 # search.py — frontmatter parsing
@@ -119,6 +120,9 @@ def test_missing_frontmatter_yields_empty_metadata():
         "date_added": None,
         "sources": 0,
         "status": "stable",
+        "tier": "unverified",
+        "freshness": "unset",
+        "frontmatter": {},
     }
 
 
@@ -262,7 +266,15 @@ def test_single_bundle_results_only_gain_the_new_fields(tmp_path):
     wiki = tmp_path / "wiki"
     _write_status_wiki(wiki)
     (result, *_) = search.search(CORPUS_QUERY, _scope(wiki), top_k=10)
-    assert set(result) == LEGACY_RESULT_KEYS | {"bundle", "rel", "title", "description"}
+    # Stage D adds the trust tier and the freshness (design D4).
+    assert set(result) == LEGACY_RESULT_KEYS | {
+        "bundle",
+        "rel",
+        "title",
+        "description",
+        "tier",
+        "freshness",
+    }
 
 
 def test_two_bundles_rank_as_one_corpus(tmp_path):
@@ -346,10 +358,10 @@ def test_cli_with_nothing_in_scope_fails_cleanly(tmp_path, monkeypatch):
 
 
 def test_index_and_log_are_not_articles(tmp_path):
-    assert not search.is_article(tmp_path / "INDEX.md")
-    assert not search.is_article(tmp_path / "log.md")
-    assert not search.is_article(tmp_path / "_partial.md")
-    assert search.is_article(tmp_path / "article.md")
+    assert not frontmatter.is_article(tmp_path / "INDEX.md")
+    assert not frontmatter.is_article(tmp_path / "log.md")
+    assert not frontmatter.is_article(tmp_path / "_partial.md")
+    assert frontmatter.is_article(tmp_path / "article.md")
 
 
 # --------------------------------------------------------------------------
@@ -666,3 +678,12 @@ def test_clip_refuses_to_overwrite(tmp_path, monkeypatch):
 
     assert again.exit_code == 1
     assert "Already clipped" in again.output
+
+
+@pytest.mark.parametrize(
+    ("declared", "status"),
+    [('" stable"', "stable"), ("1", "1"), ("''", "stable"), ("draft", "draft")],
+)
+def test_status_is_read_the_way_the_article_model_reads_it(declared, status):
+    meta = search.parse_frontmatter(f"---\nstatus: {declared}\n---\n\nbody\n")
+    assert meta["status"] == status

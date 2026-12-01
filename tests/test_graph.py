@@ -3,7 +3,7 @@
 The fixture is five articles with one cycle and one orphan, which is enough to
 pin down what an index cannot provide: backlinks, depth-limited neighbourhoods
 and shortest paths. The rule most likely to regress is that traversal does not
-expand through ``INDEX.md``, since an index links to every article it lists and
+expand through ``index.md``, since an index links to every article it lists and
 would collapse every neighbourhood into the whole wiki.
 """
 
@@ -69,7 +69,7 @@ def _article(title: str, body: str, extra: str = "") -> str:
 def wiki(tmp_path) -> Path:
     """Five articles: a -> b -> c -> a is a cycle, c -> d, and e is an orphan."""
     wiki = tmp_path / "kb" / "wiki"
-    _write(wiki, "INDEX.md", ROOT_INDEX)
+    _write(wiki, "index.md", ROOT_INDEX)
     _write(
         wiki,
         "a.md",
@@ -100,12 +100,12 @@ def _rels(nodes) -> list[str]:
 
 
 def test_nodes_are_articles_and_indexes(g):
-    assert _rels(g.nodes()) == ["INDEX.md", "a.md", "b.md", "c.md", "d.md", "e.md"]
+    assert _rels(g.nodes()) == ["a.md", "b.md", "c.md", "d.md", "e.md", "index.md"]
 
 
 def test_backlinks_include_non_node_sources(g, wiki):
     inbound = g.node("b.md").inbound
-    assert set(inbound) == {wiki / "INDEX.md", wiki / "a.md", wiki / "log.md"}
+    assert set(inbound) == {wiki / "index.md", wiki / "a.md", wiki / "log.md"}
 
 
 def test_out_keeps_non_node_targets(g, wiki):
@@ -113,7 +113,7 @@ def test_out_keeps_non_node_targets(g, wiki):
 
 
 def test_indexes_name_the_listing_index_once(g, wiki):
-    assert g.node("d.md").indexes == (wiki / "INDEX.md",)
+    assert g.node("d.md").indexes == (wiki / "index.md",)
     assert g.node("e.md").indexes == ()
 
 
@@ -161,16 +161,16 @@ def test_node_refuses_a_non_node(g):
 
 def test_neighbours_depth_one_follows_links_both_ways(g):
     found = {n.rel.as_posix(): d for n, d in g.neighbours("a.md", depth=1)}
-    assert found == {"INDEX.md": 1, "b.md": 1, "c.md": 1}
+    assert found == {"index.md": 1, "b.md": 1, "c.md": 1}
 
 
 def test_neighbours_depth_two_does_not_walk_through_the_index(g):
     found = {n.rel.as_posix(): d for n, d in g.neighbours("a.md", depth=2)}
-    assert found == {"INDEX.md": 1, "b.md": 1, "c.md": 1, "d.md": 2}
+    assert found == {"index.md": 1, "b.md": 1, "c.md": 1, "d.md": 2}
 
 
 def test_neighbours_from_an_index_expand_it(g):
-    found = {n.rel.as_posix() for n, _ in g.neighbours("INDEX.md", depth=1)}
+    found = {n.rel.as_posix() for n, _ in g.neighbours("index.md", depth=1)}
     assert found == {"a.md", "b.md", "c.md", "d.md"}
 
 
@@ -188,7 +188,7 @@ def test_shortest_path_uses_backlinks(g):
 
 
 def test_shortest_path_does_not_shortcut_through_the_index(g):
-    """Every indexed article is two hops apart through INDEX.md."""
+    """Every indexed article is two hops apart through index.md."""
     assert _rels(g.shortest_path("b.md", "d.md")) == ["b.md", "c.md", "d.md"]
 
 
@@ -263,7 +263,7 @@ def test_cli_node_reports_deduplicated_backlinks():
     assert result.exit_code == 0, result.output
     data = json.loads(result.output)
     assert data["bundle"] == "kb"
-    assert data["inbound"] == ["INDEX.md", "b.md"]
+    assert data["inbound"] == ["b.md", "index.md"]
     assert data["out"] == ["a.md", "d.md"]
 
 
@@ -282,7 +282,7 @@ def test_cli_neighbours_of_several_starts_exclude_the_starts():
     )
     assert result.exit_code == 0, result.output
     found = {(n["rel"], n["distance"]) for n in json.loads(result.output)}
-    assert found == {("INDEX.md", 1), ("a.md", 1), ("c.md", 1)}
+    assert found == {("index.md", 1), ("a.md", 1), ("c.md", 1)}
 
 
 def test_cli_shortest_path_across_bundles_is_refused(two_bundles):
@@ -324,3 +324,13 @@ def test_direction_of_a_mutual_link_is_both(tmp_path):
     _write(wiki, "y.md", _article("Y", "[x](./x.md)"))
     g = graph.Graph.from_wiki(wiki)
     assert g.direction(wiki / "x.md", wiki / "y.md") == "both"
+
+
+def test_a_link_differing_only_in_case_is_broken_on_every_volume(tmp_path):
+    wiki = tmp_path / "wiki"
+    _write(wiki, "note.md", _article("Note", "body"))
+    _write(wiki, "a.md", _article("A", "[x](./Note.md)"))
+
+    found = graph.Graph.from_wiki(wiki, bundle="kb").broken()
+
+    assert (wiki / "a.md", "./Note.md") in found

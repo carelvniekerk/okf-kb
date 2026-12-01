@@ -87,8 +87,8 @@ DEFAULT_TITLE = "🧠 Knowledge Base"
 DEFAULT_DESCRIPTION = "A knowledge base compiled from curated sources."
 
 #: Spec versions a bundle is assumed to target when it declares none.
-DEFAULT_OKF_VERSION = "0.2"
-DEFAULT_KB_FORMAT = "1.0"
+DEFAULT_OKF_VERSION = "0.3"
+DEFAULT_KB_FORMAT = "2.0"
 
 
 class ConfigError(RuntimeError):
