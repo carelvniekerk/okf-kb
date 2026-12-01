@@ -365,8 +365,8 @@ def test_trust_tier_human_actor_is_human_reviewed():
     assert article.trust_tier(data) == article.TIER_HUMAN
 
 
-def test_trust_tier_accepts_a_bare_actor_string():
-    assert article.trust_tier({"verified": "human:carel"}) == article.TIER_HUMAN
+def test_trust_tier_ignores_a_bare_actor_string():
+    assert article.trust_tier({"verified": "human:carel"}) == article.TIER_UNVERIFIED
 
 
 def test_every_tier_renders_a_distinct_badge(tmp_path):

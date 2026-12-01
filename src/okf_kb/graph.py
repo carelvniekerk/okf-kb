@@ -194,12 +194,12 @@ class Graph:
             inbound={p: [] for p in node_paths},
         )
         for source in sources:
-            for link in links.outgoing(source):
+            for link in links.outgoing(source, wiki):
                 if source in members:
                     scan.out[source].append(link.target)
                 if link.target in members:
                     scan.inbound[link.target].append(source)
-                if not link.target.exists():
+                if not links.exists(link.target, wiki):
                     scan.broken.append((source, link.raw))
 
         nodes = {
@@ -312,7 +312,7 @@ class Graph:
                 continue
             entries = sections[-1][2]
             for target in links.internal_targets(line):
-                resolved = links.resolve(target, index)
+                resolved = links.resolve(target, index, self.wiki)
                 if resolved not in entries:
                     entries.append(resolved)
         return tuple(

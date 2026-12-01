@@ -19,7 +19,7 @@ from typing import TYPE_CHECKING, Annotated, Any
 import typer
 
 from okf_kb import config, frontmatter
-from okf_kb.article import split_emoji
+from okf_kb.article import CURRENT_STATUSES, split_emoji
 from okf_kb.frontmatter import is_article
 
 if TYPE_CHECKING:
@@ -89,17 +89,17 @@ def parse_frontmatter(text: str) -> dict:
     """
     fm, _ = _split(text)
 
-    raw_tags = fm.get("tags")
-    if isinstance(raw_tags, str):
-        tags = [t.strip() for t in raw_tags.split(",") if t.strip()]
-    elif isinstance(raw_tags, (list, tuple)):
-        tags = [str(t).strip() for t in raw_tags]
-    else:
-        tags = []
+    declared = frontmatter.as_list(fm.get("tags"))
+    tags = [str(t).strip() for t in declared if not frontmatter.is_blank(t)]
 
     article_type = fm.get("type")
     date_added = fm.get("date_added")
-    status = fm.get("status") or DEFAULT_STATUS
+    declared_status = fm.get("status")
+    status = (
+        declared_status.strip()
+        if isinstance(declared_status, str) and declared_status.strip()
+        else DEFAULT_STATUS
+    )
 
     return {
         "tags": tags,
@@ -197,8 +197,9 @@ def search(  # noqa: PLR0913, PLR0917
         top_k: Maximum number of results to return.
         filter_tag: If set, only return articles that include this tag.
         filter_type: If set, only return articles of this type.
-        include_deprecated: If ``True``, keep articles whose frontmatter marks
-            them ``status: deprecated``. Articles with no ``status`` are treated
+        include_deprecated: If ``True``, keep articles whose ``status`` is
+            neither ``draft`` nor ``stable``, such as ``deprecated`` or an
+            unknown value (OKF §5.4). Articles with no ``status`` are treated
             as stable and are always returned.
         fields: Index the article body, or only its title as a cheap first
             probe. The snippet always comes from the body.
@@ -221,7 +222,7 @@ def search(  # noqa: PLR0913, PLR0917
             continue
         if filter_type and meta["type"] != filter_type:
             continue
-        if not include_deprecated and meta["status"] == DEPRECATED_STATUS:
+        if not include_deprecated and meta["status"] not in CURRENT_STATUSES:
             continue
         docs.append((path, bundle, text, meta))
 
@@ -322,7 +323,7 @@ def main(  # noqa: PLR0913, PLR0917
         bool,
         typer.Option(
             "--include-deprecated/--no-include-deprecated",
-            help="Include articles marked `status: deprecated`.",
+            help="Include articles whose status is not `draft` or `stable`.",
         ),
     ] = False,
     json_output: Annotated[  # noqa: FBT002

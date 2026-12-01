@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import datetime as dt
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING
 
 from okf_kb import frontmatter as fm
 
@@ -26,6 +26,15 @@ DEFAULT_ARTICLE_EMOJI = "📄"
 TIER_UNVERIFIED = "unverified"
 TIER_MACHINE = "machine-confirmed"
 TIER_HUMAN = "human-reviewed"
+
+#: Freshness of an article against its ``stale_after`` (OKF §5.5).
+FRESH_UNSET = "unset"
+FRESH_CURRENT = "fresh"
+FRESH_STALE = "stale"
+FRESH_MALFORMED = "malformed"
+
+#: Statuses that count as current. Anything else, unknown values included, does not.
+CURRENT_STATUSES: frozenset[str] = frozenset({"draft", "stable"})
 
 #: The lifecycle status that needs no badge, being the assumed default.
 DEFAULT_STATUS = "stable"
@@ -58,47 +67,64 @@ def split_emoji(title: str, default: str = DEFAULT_ARTICLE_EMOJI) -> tuple[str, 
 
 
 def trust_tier(frontmatter: fm.Frontmatter) -> str:
-    """Derive an article's OKF §5.2 trust tier.
+    """Derive an article's trust tier from its current verifications (OKF §5.3).
 
     Args:
         frontmatter: The article's parsed frontmatter.
 
     Returns:
-        :data:`TIER_UNVERIFIED` when no ``verified`` record is present,
-        :data:`TIER_HUMAN` when any recorded actor is a ``human:`` id, and
-        :data:`TIER_MACHINE` otherwise. An empty or null ``verified`` value
-        counts as unverified: it attests to nothing.
+        :data:`TIER_HUMAN` when a current event names a ``human:`` actor,
+        :data:`TIER_MACHINE` when current events name only other actors, and
+        :data:`TIER_UNVERIFIED` otherwise. An event is current when its ``at`` is
+        on or after ``generated.at``, or when ``generated.at`` is absent. An
+        event without both ``by`` and ``at`` is ignored.
 
     """
-    verified = frontmatter.get("verified")
-    if not verified:
-        return TIER_UNVERIFIED
-    if any(actor.startswith(_HUMAN_ACTOR_PREFIX) for actor in _actor_strings(verified)):
+    generated = frontmatter.get("generated")
+    if not fm.is_blank(generated) and not isinstance(generated, dict):
+        return TIER_UNVERIFIED  # no check can be shown to be current
+    declared = generated.get("at") if isinstance(generated, dict) else None
+    changed = fm.as_instant(declared)
+    if changed is None and not fm.is_blank(declared):
+        return TIER_UNVERIFIED  # no check can be shown to be current
+
+    actors: list[str] = []
+    for event in fm.as_list(frontmatter.get("verified")):
+        if not isinstance(event, dict):
+            continue
+        by = event.get("by")
+        actor = by.strip() if isinstance(by, str) else ""
+        checked = fm.as_instant(event.get("at"))
+        if actor in ("", _HUMAN_ACTOR_PREFIX) or checked is None:
+            continue
+        if changed is None or checked >= changed:
+            actors.append(actor)
+
+    if any(actor.startswith(_HUMAN_ACTOR_PREFIX) for actor in actors):
         return TIER_HUMAN
-    return TIER_MACHINE
+    return TIER_MACHINE if actors else TIER_UNVERIFIED
 
 
-def _actor_strings(value: Any) -> list[str]:  # noqa: ANN401
-    """Collect every string nested anywhere inside a ``verified`` value.
-
-    OKF leaves the ``verified`` shape open — a bare actor id, a list of ids, or
-    a list of mappings with ``by`` and ``at`` are all seen in the wild. Rather
-    than guess, every leaf string is inspected for the ``human:`` prefix.
+def freshness(frontmatter: fm.Frontmatter, now: dt.datetime | None = None) -> str:
+    """Judge an article against its ``stale_after`` (OKF §5.5).
 
     Args:
-        value: The raw ``verified`` value.
+        frontmatter: The article's parsed frontmatter.
+        now: The aware instant to judge at. Defaults to the current time.
 
     Returns:
-        Every string leaf, in traversal order.
+        :data:`FRESH_UNSET` without an expiry, :data:`FRESH_MALFORMED` for one
+        that cannot be read (never treated as fresh), :data:`FRESH_STALE` from
+        the expiry onwards and :data:`FRESH_CURRENT` before it.
 
     """
-    if isinstance(value, str):
-        return [value]
-    if isinstance(value, dict):
-        return [s for item in value.values() for s in _actor_strings(item)]
-    if isinstance(value, list):
-        return [s for item in value for s in _actor_strings(item)]
-    return []
+    declared = frontmatter.get("stale_after")
+    if fm.is_blank(declared):
+        return FRESH_UNSET
+    expiry = fm.as_instant(declared)
+    if expiry is None:
+        return FRESH_MALFORMED
+    return FRESH_STALE if (now or dt.datetime.now(dt.UTC)) >= expiry else FRESH_CURRENT
 
 
 @dataclass(frozen=True)
@@ -147,10 +173,8 @@ class Article:
     @property
     def tags(self) -> list[str]:
         """Declared tags, as strings."""
-        tags = self.frontmatter.get("tags")
-        if not isinstance(tags, list):
-            return []
-        return [str(tag) for tag in tags]
+        declared = fm.as_list(self.frontmatter.get("tags"))
+        return [str(tag) for tag in declared if not fm.is_blank(tag)]
 
     @property
     def status(self) -> str:

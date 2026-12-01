@@ -6,7 +6,7 @@ mappings, block-style lists, quoted paths containing spaces, and identifiers
 that YAML would otherwise coerce to numbers.
 """
 
-# ruff: noqa: S101, D101, D102, D103, ANN001
+# ruff: noqa: S101, D101, D102, D103, ANN001, ANN201
 
 from __future__ import annotations
 
@@ -258,3 +258,55 @@ def test_ac_18_converted_sha256_is_always_quoted_and_stays_a_string() -> None:
         assert f'converted_sha256: "{digest}"' in text
         meta, _ = fm.parse(text)
         assert meta["converted_sha256"] == digest
+
+
+# -- OKF v0.3 scalars (§4) ----------------------------------------------
+
+
+def _meta(block: str) -> dict:
+    return fm.parse(f"---\n{block}\n---\n")[0]
+
+
+@pytest.mark.parametrize(
+    ("scalar", "expected"),
+    [
+        ("yes", "yes"),
+        ("on", "on"),
+        ("true", True),
+        ("0123", 123),
+        ("0o17", 15),
+        ("1:30", "1:30"),
+        ("2026-13-40", "2026-13-40"),
+        ("2026-06-17", dt.date(2026, 6, 17)),
+    ],
+)
+def test_scalars_follow_the_yaml_core_schema(scalar, expected):
+    assert _meta(f"a: {scalar}")["a"] == expected
+
+
+@pytest.mark.parametrize(
+    "block",
+    [
+        "generated: {by: a/b, at: 2026-08-16T21:50:00Z}",
+        "generated: {by: a/b, at: '2026-08-16T21:50:00Z'}",
+        "date_added: 2026-06-17",
+        "stale_after: '2026-06-17'",
+        "x: '1e3'",
+        "x: '0o17'",
+    ],
+)
+def test_a_rewrite_leaves_timestamps_and_numeric_strings_alone(block):
+    first = fm.dumps(_meta(block), "")
+    assert fm.dumps(*fm.parse(first)) == first
+    assert fm.parse(first)[0] == _meta(block)
+
+
+def test_a_native_datetime_is_written_with_a_t():
+    text = fm.dumps(_meta("at: 2026-08-16T21:50:00Z"), "")
+    assert "at: 2026-08-16T21:50:00Z\n" in text
+
+
+def test_duplicate_keys_are_listed_and_the_last_value_wins():
+    text = "---\ntype: a\ntype: b\ng: {by: x, by: y}\n---\n"
+    assert fm.duplicate_keys(text) == ["type", "by"]
+    assert fm.parse(text)[0]["type"] == "b"

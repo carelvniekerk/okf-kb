@@ -21,6 +21,7 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
+import pytest
 from typer.testing import CliRunner
 
 from okf_kb import config, ingest, okf, provenance, search, stats
@@ -666,3 +667,12 @@ def test_clip_refuses_to_overwrite(tmp_path, monkeypatch):
 
     assert again.exit_code == 1
     assert "Already clipped" in again.output
+
+
+@pytest.mark.parametrize(
+    ("declared", "status"),
+    [('" stable"', "stable"), ("1", "stable"), ("''", "stable"), ("draft", "draft")],
+)
+def test_status_is_read_the_way_the_article_model_reads_it(declared, status):
+    meta = search.parse_frontmatter(f"---\nstatus: {declared}\n---\n\nbody\n")
+    assert meta["status"] == status

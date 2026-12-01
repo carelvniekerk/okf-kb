@@ -131,7 +131,7 @@ def search(  # noqa: PLR0913, PLR0917
     ] = False,
     include_deprecated: Annotated[  # noqa: FBT002
         bool,
-        Field(description="Keep articles marked status: deprecated."),
+        Field(description="Keep articles whose status is not draft or stable."),
     ] = False,
 ) -> dict[str, Any]:
     """BM25 search across the wikis in scope, ranked as one corpus.

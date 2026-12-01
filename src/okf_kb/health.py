@@ -21,7 +21,7 @@ Exits non-zero if any issues are found (suitable for use as a git hook).
 from __future__ import annotations
 
 import re
-from datetime import date, datetime
+from datetime import UTC, datetime
 
 # Typer resolves these annotations at runtime to parse CLI arguments, so
 # Path cannot move into a type-checking block.
@@ -32,6 +32,15 @@ from urllib.parse import unquote
 import typer
 
 from okf_kb import config, frontmatter, links
+from okf_kb.article import (
+    FRESH_MALFORMED,
+    FRESH_STALE,
+    TIER_HUMAN,
+    TIER_MACHINE,
+    TIER_UNVERIFIED,
+    freshness,
+    trust_tier,
+)
 from okf_kb.frontmatter import is_article
 from okf_kb.graph import Graph
 
@@ -82,8 +91,8 @@ def check_wiki_links(wiki_dir: Path) -> list[str]:
     for md_file in sorted(wiki_dir.rglob("*.md")):
         text = md_file.read_text(encoding="utf-8")
         for target in links.targets(text):
-            resolved = links.resolve(target, md_file)
-            if not resolved.exists():
+            resolved = links.resolve(target, md_file, wiki_dir)
+            if not links.exists(resolved, wiki_dir):
                 rel = md_file.relative_to(wiki_dir.parent)
                 issues.append(f"Broken link in `{rel}`: `{target}`")
     return issues
@@ -99,10 +108,10 @@ def check_image_refs(scan_dirs: list[Path], root: Path) -> list[str]:
             text = md_file.read_text(encoding="utf-8")
             for match in re.finditer(r"!\[[^\]]*\]\(([^)]+)\)", text):
                 src = match.group(1)
-                if src.startswith("http"):
+                if links.is_external(src):
                     continue
-                resolved = links.resolve(src, md_file)
-                if not resolved.exists():
+                resolved = links.resolve(src, md_file, scan_dir)
+                if not links.exists(resolved, scan_dir):
                     rel = md_file.relative_to(root)
                     issues.append(f"Broken image in `{rel}`: `{src}`")
     return issues
@@ -232,43 +241,39 @@ def check_source_files_frontmatter(wiki_dir: Path) -> list[str]:
 
 
 def check_staleness(wiki_dir: Path) -> list[str]:
-    """Find articles whose ``stale_after`` date has passed.
-
-    OKF §5.5 defines content as stale when today is on or after ``stale_after``.
-    An absent key means the article was never given an expiry, not that it is
-    fresh.
+    """Find articles that are past their ``stale_after``, or declare a bad one.
 
     Args:
         wiki_dir: Path to the wiki directory.
 
     Returns:
-        One issue string per stale article, oldest expiry first.
+        One note per article: unreadable expiries first, then stale articles,
+        oldest expiry first.
 
     """
-    today = date.today()  # noqa: DTZ011
-    issues: list[tuple[date, str]] = []
+    now = datetime.now(UTC)
+    malformed: list[str] = []
+    stale: list[tuple[datetime, str]] = []
 
     for md_file in iter_articles(wiki_dir):
         data = _frontmatter_of(md_file)
-        expiry = frontmatter.as_date(data.get("stale_after"))
-        if expiry is not None and today >= expiry:
-            days = (today - expiry).days
-            issues.append(
-                (
-                    expiry,
-                    f"`{md_file.name}` went stale on {expiry} ({days} day(s) ago)",
-                ),
+        state = freshness(data, now)
+        declared = data.get("stale_after")
+        if state == FRESH_MALFORMED:
+            malformed.append(
+                f"`{md_file.name}` has an unreadable stale_after `{declared}`, "
+                f"so it does not count as fresh",
             )
+        elif state == FRESH_STALE and (expiry := frontmatter.as_instant(declared)):
+            days = (now - expiry).days
+            note = f"`{md_file.name}` went stale on {expiry.date()} ({days} day(s) ago)"
+            stale.append((expiry, note))
 
-    return [text for _, text in sorted(issues)]
+    return malformed + [text for _, text in sorted(stale)]
 
 
 def trust_tiers(wiki_dir: Path) -> dict[str, int]:
-    """Count articles in each OKF trust tier (§5.2).
-
-    Tiers are derived from ``verified``, never asserted: an absent key means
-    unverified, a ``human:`` actor means human-reviewed, and anything else that
-    verified it means machine-confirmed.
+    """Count articles in each OKF trust tier (§5.3).
 
     Args:
         wiki_dir: Path to the wiki directory.
@@ -278,24 +283,9 @@ def trust_tiers(wiki_dir: Path) -> dict[str, int]:
         ``human-reviewed``.
 
     """
-    counts = {"unverified": 0, "machine-confirmed": 0, "human-reviewed": 0}
-
+    counts = dict.fromkeys((TIER_UNVERIFIED, TIER_MACHINE, TIER_HUMAN), 0)
     for md_file in iter_articles(wiki_dir):
-        entries = _frontmatter_of(md_file).get("verified")
-        if isinstance(entries, dict):
-            # §11: consumers must treat a bare mapping as a single-element list.
-            entries = [entries]
-        if not isinstance(entries, list) or not entries:
-            counts["unverified"] += 1
-            continue
-        actors = [str(e.get("by", "")) for e in entries if isinstance(e, dict)]
-        key = (
-            "human-reviewed"
-            if any(a.startswith("human:") for a in actors)
-            else "machine-confirmed"
-        )
-        counts[key] += 1
-
+        counts[trust_tier(_frontmatter_of(md_file))] += 1
     return counts
 
 
@@ -401,8 +391,8 @@ def check_stale_sources(wiki_dir: Path) -> list[str]:
                 continue
             for match in source_pattern.finditer(line):
                 raw_link = match.group(2)
-                resolved = links.resolve(raw_link, md_file)
-                if not resolved.exists():
+                resolved = links.resolve(raw_link, md_file, wiki_dir)
+                if not links.exists(resolved, wiki_dir):
                     rel = md_file.relative_to(wiki_dir)
                     issues.append(
                         f"Stale source in `{rel}`: `{raw_link}` does not exist",
@@ -478,11 +468,11 @@ def main(
         "Stale Source Links": check_stale_sources(wiki_dir),
         "Missing source_files Frontmatter": check_source_files_frontmatter(wiki_dir),
         "Stale source_files Entries": check_stale_source_files(wiki_dir, root),
-        "Stale Content (stale_after passed)": check_staleness(wiki_dir),
         "Sources Declared But Not Linked": check_sources_listed(wiki_dir),
     }
 
     total_issues = sum(len(v) for v in sections.values())
+    stale_notes = check_staleness(wiki_dir)
     timestamp = datetime.now().strftime("%Y-%m-%d-%H%M")
     report_path = output_dir / f"health-{timestamp}.md"
 
@@ -513,6 +503,9 @@ def main(
             lines.append("_No issues found._")
         lines.append("")
 
+    lines.extend([f"## Stale content (informational) — {len(stale_notes)}", ""])
+    lines.extend([f"- {note}" for note in stale_notes] or ["_None._"])
+    lines.append("")
     report_path.write_text("\n".join(lines), encoding="utf-8")
     typer.echo(f"Health report written to {report_path}")
 

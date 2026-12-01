@@ -324,3 +324,13 @@ def test_direction_of_a_mutual_link_is_both(tmp_path):
     _write(wiki, "y.md", _article("Y", "[x](./x.md)"))
     g = graph.Graph.from_wiki(wiki)
     assert g.direction(wiki / "x.md", wiki / "y.md") == "both"
+
+
+def test_a_link_differing_only_in_case_is_broken_on_every_volume(tmp_path):
+    wiki = tmp_path / "wiki"
+    _write(wiki, "note.md", _article("Note", "body"))
+    _write(wiki, "a.md", _article("A", "[x](./Note.md)"))
+
+    found = graph.Graph.from_wiki(wiki, bundle="kb").broken()
+
+    assert (wiki / "a.md", "./Note.md") in found
