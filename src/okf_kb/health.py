@@ -23,7 +23,7 @@ errors. Only an error makes the command exit non-zero (suitable for a git hook).
 from __future__ import annotations
 
 import re
-from datetime import datetime
+from datetime import UTC, datetime
 
 # Typer resolves these annotations at runtime to parse CLI arguments, so
 # Path cannot move into a type-checking block.
@@ -42,7 +42,7 @@ from okf_kb.article import (
     bundle_version,
     find_index,
     is_legacy,
-    trust_tier,
+    standing,
 )
 from okf_kb.graph import Graph
 
@@ -280,8 +280,9 @@ def trust_tiers(wiki_dir: Path) -> dict[str, int]:
 
     """
     counts = dict.fromkeys((TIER_UNVERIFIED, TIER_MACHINE, TIER_HUMAN), 0)
+    now = datetime.now(UTC)
     for md_file in iter_articles(wiki_dir):
-        counts[trust_tier(_frontmatter_of(md_file))] += 1
+        counts[standing(_frontmatter_of(md_file), now).tier] += 1
     return counts
 
 

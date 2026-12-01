@@ -158,7 +158,8 @@ def test_cli_prints_a_header_then_the_article():
     assert result.exit_code == 0, result.output
     first, *rest = result.output.splitlines()
     assert first == "==> work: a.md <=="
-    assert rest[0] == "---"
+    assert rest[0] == "status: stable | trust: unverified | freshness: unset"
+    assert rest[1] == "---"
 
 
 @pytest.mark.usefixtures("standing_outside")
@@ -168,7 +169,7 @@ def test_cli_strip_frontmatter_and_section():
         ["a.md", "--strip-frontmatter", "--section", "## Sources"],
     )
     assert result.exit_code == 0, result.output
-    assert result.output.splitlines()[1:] == [
+    assert result.output.splitlines()[2:] == [
         "## Sources",
         "",
         "- [Paper](../raw/paper.md)",

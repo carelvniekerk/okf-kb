@@ -158,7 +158,7 @@ Follow the article format in the bundle's `CLAUDE.md`, and also:
 - set `source_type` to the classification;
 - add a `sources` entry per raw source with `id` (kebab-case, unique in the article), `resource` (the path from the article's own directory to the source, percent-encoded, such as `../../raw/papers/x.md`; a path with a space is written `my%20file.md`), `title`, `author` (an actor, such as `claude-code/<model id>` or `human:<id>`) and `last_modified`;
 - stamp `generated` with `by: claude-code/<your model id>`, an ISO 8601 UTC timestamp for `at` and `skill: compile@<version>`, then `commit` once committed;
-- leave `status` at `stable` unless the article is genuinely `draft` or `deprecated`, and add `stale_after` when the content is pinned to a moving target such as a library version;
+- leave `status` at `stable` unless the article is genuinely `draft` or `deprecated`. Omit `stale_after` when no review date is known, because §5.5 says not to invent one. On a substantial rewrite, revisit an existing `stale_after` and ask whether the date still fits the new content;
 - wrap the content in `<!-- source: <path> -->` ... `<!-- /source -->` markers.
 
 Find `<version>` once per run, so a bad article can be traced to the copy of this skill that wrote it.

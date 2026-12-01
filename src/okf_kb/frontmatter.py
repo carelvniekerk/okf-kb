@@ -31,6 +31,15 @@ type Frontmatter = dict[str, Any]
 
 DELIMITER = "---"
 
+#: The frontmatter keys that other modules read by name. They are defined here so
+#: that this module stays the one place that knows which keys carry a path (§6.2)
+#: and ``article`` the one that reads ``status`` (§5.4).
+STATUS = "status"
+SUPERSEDED_BY = "superseded_by"
+COMPUTATION = "computation"
+EXECUTOR = "executor"
+ATTESTER = "attester"
+
 #: Keys serialised as an inline flow sequence (``[a, b, c]``) rather than a
 #: block list. Matches the existing hand-written convention in ``wiki/`` and in
 #: the meeting notes under ``raw/``, whose ``attendees`` lists are written
@@ -537,3 +546,47 @@ def source_resources(frontmatter: Frontmatter) -> list[str]:
     if isinstance(legacy, list):
         return [str(item) for item in legacy]
     return []
+
+
+def superseded_by_value(frontmatter: Frontmatter) -> str | None:
+    """Read the ``superseded_by`` path field (OKF §5.4).
+
+    Args:
+        frontmatter: The parsed frontmatter mapping.
+
+    Returns:
+        The value as a string, or ``None`` when it is absent or blank.
+
+    """
+    value = frontmatter.get(SUPERSEDED_BY)
+    return None if is_blank(value) else str(value)
+
+
+def _resource_of(entry: Any) -> str | None:  # noqa: ANN401
+    """Read ``resource`` from a mapping, ignoring anything else."""
+    if not isinstance(entry, dict):
+        return None
+    value = entry.get("resource")
+    return None if is_blank(value) else str(value)
+
+
+def path_field_values(frontmatter: Frontmatter) -> list[str]:
+    """List the values of every field that holds a path (OKF §6.2).
+
+    Args:
+        frontmatter: The parsed frontmatter mapping.
+
+    Returns:
+        The values of ``resource``, ``sources[].resource``, ``computation``,
+        ``executor.resource``, ``attester.resource`` and ``superseded_by``, in
+        that order. Blank values and entries that are not mappings are skipped.
+
+    """
+    values: list[str | None] = [_resource_of(frontmatter)]
+    values.extend(source_resources(frontmatter))
+    computation = frontmatter.get(COMPUTATION)
+    values.append(None if is_blank(computation) else str(computation))
+    values.append(_resource_of(frontmatter.get(EXECUTOR)))
+    values.append(_resource_of(frontmatter.get(ATTESTER)))
+    values.append(superseded_by_value(frontmatter))
+    return [value for value in values if value]

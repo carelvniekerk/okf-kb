@@ -174,6 +174,50 @@ def read_article(
     return bundle, rel, text
 
 
+def standing_line(bundle: config.Bundle, rel: str) -> str:
+    """Say how far to trust an article: its status, trust tier and freshness.
+
+    The whole file is parsed, so a ``--section`` or ``--strip-frontmatter``
+    request does not hide the frontmatter the line is built from.
+
+    Args:
+        bundle: The bundle the article belongs to.
+        rel: The article's wiki-relative POSIX path.
+
+    Returns:
+        ``status: <raw> | trust: <tier> | freshness: <state>``, or
+        ``standing: unreadable frontmatter`` when the block does not parse.
+
+    """
+    text = (bundle.config.wiki / rel).read_text(encoding="utf-8")
+    try:
+        data, _ = frontmatter.parse(text)
+    except frontmatter.FrontmatterError:
+        return "standing: unreadable frontmatter"
+    standing = article.standing(data)
+    return (
+        f"status: {standing.status} | trust: {standing.tier} "
+        f"| freshness: {standing.freshness}"
+    )
+
+
+def render(bundle: config.Bundle, rel: str, text: str) -> str:
+    """Build the output of ``kb-read`` and of the MCP ``read`` tool.
+
+    Args:
+        bundle: The bundle the article belongs to.
+        rel: The article's wiki-relative POSIX path.
+        text: What :func:`read_article` returned for it.
+
+    Returns:
+        The header, the standing line and the text, without trailing whitespace.
+
+    """
+    return (
+        f"==> {bundle.name}: {rel} <==\n{standing_line(bundle, rel)}\n{text.rstrip()}"
+    )
+
+
 @app.command()
 def main(
     path: Annotated[
@@ -217,8 +261,7 @@ def main(
     for warning in article.legacy_warnings(bundles):
         typer.echo(warning, err=True)
 
-    typer.echo(f"==> {bundle.name}: {rel} <==")
-    typer.echo(text.rstrip("\n"))
+    typer.echo(render(bundle, rel, text))
 
 
 if __name__ == "__main__":

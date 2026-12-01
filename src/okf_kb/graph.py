@@ -35,7 +35,14 @@ from typing import TYPE_CHECKING, Annotated, Any
 import typer
 
 from okf_kb import config, frontmatter, links
-from okf_kb.article import INDEX_FILENAME, Article, find_index, is_index_filename
+from okf_kb.article import (
+    INDEX_FILENAME,
+    Article,
+    bundle_version,
+    find_index,
+    is_index_filename,
+    is_legacy,
+)
 from okf_kb.frontmatter import is_article
 
 if TYPE_CHECKING:
@@ -193,14 +200,32 @@ class Graph:
             out={p: [] for p in node_paths},
             inbound={p: [] for p in node_paths},
         )
+        # The vintage decides how a path field without a leading slash resolves
+        # (§6.2), and `health` and `stats` call this with the wiki alone.
+        legacy = is_legacy(bundle_version(config.bundle_for_wiki(wiki).config))
         for source in sources:
-            for link in links.outgoing(source, wiki):
+            text = source.read_text(encoding="utf-8")
+            declared, _ = _tolerant_split(text)
+            for link in links.outgoing_in(text, source, wiki):
                 if source in members:
                     scan.out[source].append(link.target)
                 if link.target in members:
                     scan.inbound[link.target].append(source)
                 if not links.exists(link.target, wiki):
                     scan.broken.append((source, link.raw))
+            # Path fields are edges too (§6.4). One that names nothing is no
+            # broken link: a field may hold a URL or a scope descriptor.
+            for link in links.path_field_targets(
+                declared,
+                source,
+                wiki,
+                root,
+                legacy=legacy,
+            ):
+                if source in members:
+                    scan.out[source].append(link.target)
+                if link.target in members:
+                    scan.inbound[link.target].append(source)
 
         nodes = {
             path: _make_node(path, wiki, bundle, scan.out[path], scan.inbound[path])
@@ -623,7 +648,7 @@ def node_json(graph: Graph, node: Node) -> dict[str, Any]:
         "type": node.type,
         "description": node.description,
         "tags": list(node.tags),
-        "status": node.status,
+        frontmatter.STATUS: node.status,
         "tier": node.tier,
         "out": [graph.display(p) for p in dict.fromkeys(node.out)],
         "inbound": [graph.display(p) for p in dict.fromkeys(node.inbound)],
@@ -838,9 +863,8 @@ def node(
         _emit(data)
         return
     typer.echo(f"{data['title']}  [{data['bundle']}] {data['rel']}")
-    typer.echo(
-        f"  type: {data['type']}  status: {data['status']}  tier: {data['tier']}",
-    )
+    status = data[frontmatter.STATUS]
+    typer.echo(f"  type: {data['type']}  status: {status}  tier: {data['tier']}")
     if data["description"]:
         typer.echo(f"  {data['description']}")
     for label in ("out", "inbound", "indexes"):

@@ -283,6 +283,59 @@ def freshness(frontmatter: fm.Frontmatter, now: dt.datetime | None = None) -> st
     return FRESH_STALE if (now or dt.datetime.now(dt.UTC)) >= expiry else FRESH_CURRENT
 
 
+def read_status(frontmatter: fm.Frontmatter) -> str:
+    """Read the lifecycle status as the raw string it was written as (OKF §5.4).
+
+    Args:
+        frontmatter: The article's parsed frontmatter.
+
+    Returns:
+        :data:`DEFAULT_STATUS` when the key is absent, null or empty (§11.2). Any
+        other value as a stripped string, so an unknown ``status: 1`` is ``"1"``
+        and is not current, as §5.4 asks.
+
+    """
+    declared = frontmatter.get(fm.STATUS)
+    if fm.is_blank(declared):
+        return DEFAULT_STATUS
+    return str(declared).strip() or DEFAULT_STATUS
+
+
+@dataclass(frozen=True)
+class Standing:
+    """What a reader needs to judge how far to trust an article (OKF §5.3-5.5).
+
+    Attributes:
+        tier: The trust tier.
+        status: The raw lifecycle status, ``stable`` when absent.
+        freshness: One of the ``FRESH_*`` states.
+
+    """
+
+    tier: str
+    status: str
+    freshness: str
+
+
+def standing(frontmatter: fm.Frontmatter, now: dt.datetime | None = None) -> Standing:
+    """Combine trust tier, status and freshness, the one place that does.
+
+    Args:
+        frontmatter: The article's parsed frontmatter.
+        now: The aware instant to judge freshness at. Defaults to the current
+            time.
+
+    Returns:
+        The article's :class:`Standing`.
+
+    """
+    return Standing(
+        tier=trust_tier(frontmatter),
+        status=read_status(frontmatter),
+        freshness=freshness(frontmatter, now),
+    )
+
+
 @dataclass(frozen=True)
 class Article:
     """An article as the index needs to see it.
@@ -334,11 +387,8 @@ class Article:
 
     @property
     def status(self) -> str:
-        """The lifecycle status, defaulting to ``stable``."""
-        status = self.frontmatter.get("status")
-        if isinstance(status, str) and status.strip():
-            return status.strip()
-        return DEFAULT_STATUS
+        """The raw lifecycle status, defaulting to ``stable``."""
+        return standing(self.frontmatter).status
 
     @property
     def source_resources(self) -> list[str]:
@@ -348,7 +398,12 @@ class Article:
     @property
     def tier(self) -> str:
         """The OKF §5.2 trust tier."""
-        return trust_tier(self.frontmatter)
+        return standing(self.frontmatter).tier
+
+    @property
+    def freshness(self) -> str:
+        """The OKF §5.5 freshness against ``stale_after``."""
+        return standing(self.frontmatter).freshness
 
     @property
     def sort_key(self) -> tuple[dt.date, str]:

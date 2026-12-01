@@ -13,7 +13,13 @@ import re
 import unicodedata
 from dataclasses import dataclass
 from pathlib import Path
+from typing import TYPE_CHECKING
 from urllib.parse import unquote
+
+from okf_kb import frontmatter as fm
+
+if TYPE_CHECKING:
+    from okf_kb.frontmatter import Frontmatter
 
 #: Matches ``[label](target)``, with the target in group 2. A trailing anchor and
 #: an optional title are matched and dropped. A pure-anchor link such as
@@ -241,6 +247,24 @@ def internal_targets(text: str) -> list[str]:
     return [target for target in targets(text) if target.endswith(".md")]
 
 
+def outgoing_in(text: str, md_file: Path, wiki: Path) -> tuple[Link, ...]:
+    """Resolve the links in markdown text that has already been read.
+
+    Args:
+        text: The contents of ``md_file``.
+        md_file: The file the text came from.
+        wiki: The bundle root.
+
+    Returns:
+        One :class:`Link` per internal ``.md`` link, duplicates kept.
+
+    """
+    return tuple(
+        Link(raw=raw, target=resolve(raw, md_file, wiki))
+        for raw in internal_targets(text)
+    )
+
+
 def outgoing(md_file: Path, wiki: Path) -> tuple[Link, ...]:
     """Read a markdown file and resolve its links to other markdown files.
 
@@ -252,8 +276,75 @@ def outgoing(md_file: Path, wiki: Path) -> tuple[Link, ...]:
         One :class:`Link` per internal ``.md`` link, duplicates kept.
 
     """
-    text = md_file.read_text(encoding="utf-8")
-    return tuple(
-        Link(raw=raw, target=resolve(raw, md_file, wiki))
-        for raw in internal_targets(text)
+    return outgoing_in(md_file.read_text(encoding="utf-8"), md_file, wiki)
+
+
+def _page_link(
+    value: str,
+    article: Path,
+    wiki: Path,
+    root: Path,
+    *,
+    legacy: bool,
+) -> Link | None:
+    """Resolve one path field to an existing markdown file inside the wiki."""
+    path = source_path(value, article, wiki, root, legacy=legacy)
+    if (
+        path is None
+        or path.suffix != ".md"
+        or not path.is_relative_to(wiki)
+        or not exists(path, wiki)
+    ):
+        return None
+    return Link(raw=value, target=path)
+
+
+def path_field_targets(
+    frontmatter: Frontmatter,
+    article: Path,
+    wiki: Path,
+    root: Path,
+    *,
+    legacy: bool,
+) -> list[Link]:
+    """Resolve the path fields of an article to the pages they name (OKF §6.4).
+
+    Args:
+        frontmatter: The article's parsed frontmatter.
+        article: Absolute path of the article.
+        wiki: Absolute path of the bundle root.
+        root: Absolute path of the directory holding ``okf.toml``.
+        legacy: Whether the bundle predates OKF v0.3. See :func:`source_path`.
+
+    Returns:
+        One :class:`Link` per value that names an existing markdown file inside
+        the wiki. A URL, a missing file, a file outside the wiki and a source
+        such as ``raw/paper.md`` yield nothing.
+
+    """
+    found = (
+        _page_link(value, article, wiki, root, legacy=legacy)
+        for value in fm.path_field_values(frontmatter)
     )
+    return [link for link in found if link is not None]
+
+
+def superseded_target(
+    frontmatter: Frontmatter,
+    article: Path,
+    wiki: Path,
+    root: Path,
+    *,
+    legacy: bool,
+) -> Link | None:
+    """Resolve ``superseded_by`` alone, which is the only field search follows.
+
+    Returns:
+        The replacement page, or ``None`` when the field is blank or names
+        nothing :func:`path_field_targets` would accept.
+
+    """
+    value = fm.superseded_by_value(frontmatter)
+    if value is None:
+        return None
+    return _page_link(value, article, wiki, root, legacy=legacy)

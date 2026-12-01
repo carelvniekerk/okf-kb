@@ -181,7 +181,8 @@ def test_shortest_path_across_bundles_is_a_tool_error(scope):
 def test_read_heads_the_text_with_bundle_and_path():
     result = _call("read", {"path": "a.md", "kb": ["kb"], "strip_frontmatter": True})
     assert not result.is_error
-    assert _text(result).startswith("==> kb: a.md <==\n# Alpha")
+    standing = "status: stable | trust: unverified | freshness: unset"
+    assert _text(result).startswith(f"==> kb: a.md <==\n{standing}\n# Alpha")
 
 
 @pytest.mark.usefixtures("scope")

@@ -29,7 +29,9 @@ Every tool is read-only, so nothing here can compile, reindex or edit a knowledg
    Call `search` with the terms.
    Pass `kb` when the user names a knowledge base, and `tag` or `article_type` when the topic has a clear category.
    `titles_only` is a cheap first probe when you expect a well-named article.
-   Each result carries `bundle`, `rel`, `title`, `description` and `score`.
+   Each result carries `bundle`, `rel`, `title`, `description` and `score`, and the article's `tier` (trust) and `freshness`.
+   A deprecated article is replaced by its successor, which carries `replaces`, a list of the articles it stands for.
+   With `include_deprecated`, a deprecated hit carries `superseded_by`, the article that replaces it.
 3. Stop early when one article answers it.
    If the top hit scores well clear of the rest and its description answers the question, `read` it and go to step 6.
    Most queries end here.
@@ -43,6 +45,8 @@ Every tool is read-only, so nothing here can compile, reindex or edit a knowledg
    `read` each selected article, at most ten in total.
    Pass the result's `rel` with its `bundle` as `kb` when the same path could exist in more than one bundle.
    Pass `section` (for example `"## Sources"`) when you need part of a long article, and `strip_frontmatter` when the metadata adds nothing.
+   The second line of what `read` returns is the standing line: `status`, `trust` tier and `freshness`.
+   Say so when an article is `draft`, `unverified` or `stale`, and prefer a `human-reviewed` one when two disagree.
    Use `read` rather than a general file reader, because it needs no permission prompt outside the project and refuses anything that is not a wiki article.
 6. Report.
    Give file paths grouped by bundle and the relevant excerpts, then say whether coverage is sufficient or exactly what is missing.

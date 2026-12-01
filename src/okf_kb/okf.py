@@ -32,6 +32,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any
 from urllib.parse import quote
 
+from okf_kb import article as article_model
 from okf_kb import config, gitmeta, links
 from okf_kb import frontmatter as fm
 
@@ -59,7 +60,7 @@ KEY_ORDER: tuple[str, ...] = (
     "generated",
     "verified",
     # OKF lifecycle (§5.4-5.5)
-    "status",
+    fm.STATUS,
     "stale_after",
     # OKF provenance (§5.1)
     "sources",
@@ -714,7 +715,7 @@ def migrate(  # noqa: PLR0913 (zone names are required keywords)
         if generated:
             data["generated"] = generated
 
-    data.setdefault("status", "stable")
+    data.setdefault(fm.STATUS, article_model.DEFAULT_STATUS)
 
     return fm.Document(
         frontmatter=reorder(data),

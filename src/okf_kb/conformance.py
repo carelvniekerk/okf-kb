@@ -95,13 +95,13 @@ SPEC_KEYS: frozenset[str] = frozenset(
         "usage_window",
         "generated",
         "verified",
-        "status",
-        "superseded_by",
+        fm.STATUS,
+        fm.SUPERSEDED_BY,
         "stale_after",
-        "computation",
+        fm.COMPUTATION,
         "runtime",
-        "executor",
-        "attester",
+        fm.EXECUTOR,
+        fm.ATTESTER,
         "parameters",
     },
 )
@@ -180,7 +180,7 @@ def rule_actors(ctx: Context) -> Iterable[Finding]:
 
 def rule_status(ctx: Context) -> Iterable[Finding]:
     """W105 and W123: an unknown status, or ``superseded_by`` on a live page (§5.4)."""
-    status = ctx.frontmatter.get("status")
+    status = ctx.frontmatter.get(fm.STATUS)
     found: list[Finding] = []
     if not fm.is_blank(status) and str(status).strip() not in _STATUSES:
         found.append(
@@ -190,7 +190,7 @@ def rule_status(ctx: Context) -> Iterable[Finding]:
                 f"status {status!r} is not draft, stable or deprecated",
             ),
         )
-    if not fm.is_blank(ctx.frontmatter.get("superseded_by")) and (
+    if not fm.is_blank(ctx.frontmatter.get(fm.SUPERSEDED_BY)) and (
         str(status).strip() != "deprecated"
     ):
         found.append(
@@ -251,7 +251,7 @@ def rule_footnotes(ctx: Context) -> Iterable[Finding]:
 
 def rule_stale(ctx: Context) -> Iterable[Finding]:
     """I-stale: the page is past its ``stale_after`` (§5.5)."""
-    if article.freshness(ctx.frontmatter) != article.FRESH_STALE:
+    if article.standing(ctx.frontmatter).freshness != article.FRESH_STALE:
         return []
     expiry = ctx.frontmatter.get("stale_after")
     return [ctx.finding(Level.INFO, "I-stale", f"stale since {expiry}")]
