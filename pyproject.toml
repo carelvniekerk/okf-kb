@@ -1,6 +1,6 @@
 [project]
 name = "okf-kb"
-version = "0.2.0"
+version = "1.1.0"
 description = "Tooling for agent-maintained Open Knowledge Format knowledge bases"
 readme = "README.md"
 requires-python = ">=3.14,<3.15"

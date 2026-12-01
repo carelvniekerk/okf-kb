@@ -26,6 +26,7 @@ from typer.testing import CliRunner
 from v03_write_support import legacy_bundle, snapshot, v03_bundle
 
 from okf_kb import (
+    article,
     config,
     doctor,
     export,
@@ -317,10 +318,15 @@ def test_ac_38_a_sufficient_install_exits_0(installed):
     assert _min_version(installed).exit_code == 0
 
 
-def test_ac_38_the_package_version_is_0_2_0():
+def test_ac_38_the_package_version_meets_the_skills_floor():
+    """The package version is at least the floor the writing skills require.
+
+    Every writing skill runs ``kb-doctor --min-version 0.2.0``, so a release
+    below it would fail its own skills. A later release must not break this.
+    """
     data = tomllib.loads((REPO_ROOT / "pyproject.toml").read_text(encoding="utf-8"))
 
-    assert data["project"]["version"] == "0.2.0"
+    assert article.at_least(data["project"]["version"], "0.2.0")
 
 
 @pytest.mark.parametrize(("legacy", "version"), [(False, "0.3"), (True, "0.2")])
