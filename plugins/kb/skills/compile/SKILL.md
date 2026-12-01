@@ -200,7 +200,8 @@ This skill is the only caller allowed to pass `--stamp-compiled`, because the ba
 
 Run `kb-health`.
 If it exits 0, run `kb-index --stamp-compiled --health-passing`, keeping `--stamp-compiled` so the date is set explicitly.
-If it fails, fix what it reports and re-run until it exits 0.
+If it fails, fix the findings of level `error` and re-run until it exits 0.
+Clean means no findings of level `error`. Warnings and info findings do not fail the run, so report them without blocking on them.
 Never pass `--health-passing` without an exit-0 run in this session.
 
 ## 8. Append to the log

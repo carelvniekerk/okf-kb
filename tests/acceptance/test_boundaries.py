@@ -30,6 +30,7 @@ CONTRACT_NAMES = (
     "Read-side modules sit above the shared model and config",
     "The MCP server cannot reach a writing module",
     "Nothing outside okf_kb.video imports it",
+    "The conformance rules take text and import no scanner or config",
 )
 
 

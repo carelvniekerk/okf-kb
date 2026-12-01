@@ -5,7 +5,7 @@ from typing import Annotated
 
 import typer
 
-from okf_kb import config
+from okf_kb import config, frontmatter
 from okf_kb.article import find_index
 
 app = typer.Typer(help="Export tools for the knowledge base.")
@@ -67,7 +67,7 @@ def consolidate(
         typer.echo(f"[ERROR] no index file in {wiki_dir}.")
         raise typer.Exit(1)
 
-    md_files = sorted(wiki_dir.rglob("*.md"))
+    md_files = list(frontmatter.iter_markdown(wiki_dir))
     parts = []
 
     # INDEX first

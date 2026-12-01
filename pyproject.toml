@@ -87,7 +87,7 @@ type = "layers"
 layers = [
     "okf_kb.mcp_server",
     "okf_kb.read | okf_kb.stats | okf_kb.health | okf_kb.upgrade",
-    "okf_kb.graph | okf_kb.search | okf_kb.index_gen | okf_kb.provenance | okf_kb.doctor | okf_kb.ingest | okf_kb.export",
+    "okf_kb.graph | okf_kb.search | okf_kb.index_gen | okf_kb.provenance | okf_kb.doctor | okf_kb.ingest | okf_kb.export | okf_kb.conformance",
     "okf_kb.okf | okf_kb.logbook",
     "okf_kb.gitmeta | okf_kb.article | okf_kb.links | okf_kb.extras",
     "okf_kb.frontmatter",
@@ -128,5 +128,13 @@ source_modules = [
     "okf_kb.okf",
     "okf_kb.upgrade",
     "okf_kb.logbook",
+    "okf_kb.conformance",
 ]
 forbidden_modules = ["okf_kb.video"]
+
+[[tool.importlinter.contracts]]
+name = "The conformance rules take text and import no scanner or config"
+type = "forbidden"
+source_modules = ["okf_kb.conformance"]
+forbidden_modules = ["okf_kb.config"]
+allow_indirect_imports = true

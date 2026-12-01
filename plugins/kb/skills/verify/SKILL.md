@@ -108,7 +108,7 @@ kb-index
 kb-health
 ```
 
-If `kb-health` exits 0, run `kb-index --health-passing`, so the badge is not left at `unknown`.
+If `kb-health` exits 0 (no findings of level `error`), run `kb-index --health-passing`, so the badge is not left at `unknown`.
 
 Add the entry with `kb-log add`, which writes today's date and the dated heading:
 

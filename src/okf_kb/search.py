@@ -20,7 +20,7 @@ import typer
 
 from okf_kb import article, config, frontmatter
 from okf_kb.article import CURRENT_STATUSES, split_emoji
-from okf_kb.frontmatter import is_article
+from okf_kb.frontmatter import iter_articles
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
@@ -164,9 +164,7 @@ def load_documents(
     docs = []
     for bundle in bundles:
         wiki = bundle.config.wiki
-        for md_file in sorted(wiki.rglob("*.md")):
-            if not is_article(md_file):
-                continue
+        for md_file in iter_articles(wiki):
             text = md_file.read_text(encoding="utf-8")
             meta = parse_frontmatter(text)
             meta["rel"] = md_file.relative_to(wiki).as_posix()

@@ -39,6 +39,12 @@ if TYPE_CHECKING:
     from collections.abc import Callable
     from datetime import date
 
+#: Extension keys that okf-kb itself writes. OKF §4.1 asks for an ``x-`` prefix,
+#: but these predate it, and ``kb-health`` does not report them.
+KNOWN_EXTENSION_KEYS: frozenset[str] = frozenset(
+    {"kb_format", "source_type", "date_added", "date_updated", "arxiv", "source_files"},
+)
+
 #: Canonical key order for a migrated article. OKF core first, then the trust
 #: and lifecycle families, then provenance, then local extensions. Keys absent
 #: from an article are simply skipped.

@@ -28,7 +28,7 @@ repos:
           # can never drift from the wiki.
           #
           # The health badge is only stamped as passing when kb-health actually
-          # exits 0 — hence the conditional rather than a plain kb-index call.
+          # exits 0, meaning no findings of level error. Hence the conditional rather than a plain kb-index call.
           #
           # Neither branch passes --stamp-compiled, so the compile-date badge is
           # carried over from the committed index. This hook fires on every

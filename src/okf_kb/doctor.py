@@ -24,7 +24,7 @@ from typing import TYPE_CHECKING, Annotated, Any
 import typer
 
 from okf_kb import article, config, extras
-from okf_kb.frontmatter import is_article
+from okf_kb.frontmatter import iter_articles
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -273,9 +273,7 @@ def _bundle_state(bundle: config.Bundle) -> BundleState:
     root = bundle.config.root
     wiki = bundle.config.wiki
     version = article.bundle_version(bundle.config)
-    articles = (
-        sum(1 for p in wiki.rglob("*.md") if is_article(p)) if wiki.is_dir() else 0
-    )
+    articles = sum(1 for _ in iter_articles(wiki)) if wiki.is_dir() else 0
     return BundleState(
         name=bundle.name,
         path=str(root),

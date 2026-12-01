@@ -22,7 +22,7 @@ from rich.table import Table
 
 from okf_kb import config, frontmatter, links, okf
 from okf_kb.article import require_current
-from okf_kb.frontmatter import is_article
+from okf_kb.frontmatter import iter_articles
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -144,10 +144,7 @@ def build_provenance_map(
     raw_to_wiki: dict[str, list[str]] = {}
     wiki_to_raw: dict[str, list[str]] = {}
     cfg = config.bundle_for_wiki(wiki_dir).config
-    for md_file in sorted(wiki_dir.rglob("*.md")):
-        if not is_article(md_file):
-            continue
-
+    for md_file in iter_articles(wiki_dir):
         text = md_file.read_text(encoding="utf-8")
         article_path = str(md_file)
 
@@ -503,9 +500,7 @@ def _write_migration(wiki_dir: Path | None) -> None:
         msg = f"{scan_dir} is outside the bundle at {cfg.root}"
         raise typer.BadParameter(msg, param_hint="--wiki-dir")
 
-    for md_file in sorted(scan_dir.rglob("*.md")):
-        if not is_article(md_file):
-            continue
+    for md_file in iter_articles(scan_dir):
         rel = md_file.relative_to(cfg.root)
         try:
             document = frontmatter.load(md_file)
@@ -577,9 +572,7 @@ def relink(
     """
     cfg = _current_bundle()
     pending: dict[Path, str] = {}
-    for page in sorted(cfg.wiki.rglob("*.md")):
-        if not is_article(page):
-            continue
+    for page in iter_articles(cfg.wiki):
         text = page.read_text(encoding="utf-8", newline="")
         try:
             updated = okf.rewrite_frontmatter(
@@ -643,10 +636,7 @@ def migrate(
     found_any = False
     undeclared: list[Path] = []
 
-    for md_file in sorted(wiki_dir.rglob("*.md")):
-        if not is_article(md_file):
-            continue
-
+    for md_file in iter_articles(wiki_dir):
         text = md_file.read_text(encoding="utf-8")
         existing = _declared_sources(text)
 

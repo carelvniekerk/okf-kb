@@ -24,6 +24,7 @@ from typing import TYPE_CHECKING, Any
 import yaml
 
 if TYPE_CHECKING:
+    from collections.abc import Iterator
     from pathlib import Path
 
 type Frontmatter = dict[str, Any]
@@ -74,6 +75,38 @@ def is_article(path: Path) -> bool:
         and path.name not in RESERVED_FILENAMES
         and not path.name.startswith("_")
     )
+
+
+def iter_markdown(wiki: Path) -> Iterator[Path]:
+    """List every markdown file of a wiki, in sorted order.
+
+    Files and directories whose names start with ``.`` below ``wiki`` are not
+    part of the bundle (OKF §3.2 rule 4), so an editor's ``.obsidian/`` folder
+    is skipped. A dot directory above ``wiki`` does not count.
+
+    Args:
+        wiki: The wiki directory, or any directory scanned by the same rule.
+
+    Yields:
+        Each ``.md`` path, index and log files included.
+
+    """
+    for path in sorted(wiki.rglob("*.md")):
+        if not any(part.startswith(".") for part in path.relative_to(wiki).parts):
+            yield path
+
+
+def iter_articles(wiki: Path) -> Iterator[Path]:
+    """List a wiki's articles: :func:`iter_markdown` filtered by :func:`is_article`.
+
+    Args:
+        wiki: The wiki directory.
+
+    Yields:
+        Each article path, in sorted order.
+
+    """
+    yield from (path for path in iter_markdown(wiki) if is_article(path))
 
 
 #: YAML 1.2 core schema scalars (OKF §4). PyYAML implements YAML 1.1, which

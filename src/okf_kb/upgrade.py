@@ -143,7 +143,7 @@ def _plan_page(cfg: config.Config, plan: Plan, page: Path) -> None:
 
 def _plan_pages(cfg: config.Config, plan: Plan) -> None:
     handwritten = cfg.raw / "handwritten"
-    pages = [p for p in sorted(cfg.wiki.rglob("*.md")) if fm.is_article(p)]
+    pages = list(fm.iter_articles(cfg.wiki))
     sources = [
         p for p in sorted(cfg.raw.rglob("*.md")) if not p.is_relative_to(handwritten)
     ]

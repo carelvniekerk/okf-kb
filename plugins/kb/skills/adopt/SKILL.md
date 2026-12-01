@@ -202,7 +202,7 @@ kb-health
 Work the report until it is clean.
 Expect broken links: adopted folders often have relative links that assumed another root, and `[[wikilinks]]` that the conventions do not use.
 Fix links, and never delete content to make a check pass.
-Once `kb-health` exits 0, run `kb-index --health-passing`.
+Clean means no findings of level `error`: once `kb-health` exits 0, run `kb-index --health-passing`. Warnings and info findings do not block it.
 Never claim passing health without that run in this session, and never pass `--stamp-compiled`.
 
 ## 7. Write CLAUDE.md and settings

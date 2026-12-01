@@ -19,6 +19,7 @@ This skill fixes nothing, so the user decides what changes.
 
 1. Run `kb-doctor paths`, then `kb-health`.
    `kb-health` checks broken links and images, missing image directories, articles without a Sources section, stale source links and orphans, and writes a report to `<output>/health-<YYYY-MM-DD-HHMM>.md`.
+   `kb-health` groups findings by level as errors, warnings and info. Only errors set a non-zero exit status, and clean means no findings of level `error`.
    Read the report.
 2. Review what the automated checks cannot see:
    - concepts the articles use but no article defines, using `kb-search` to confirm the absence;

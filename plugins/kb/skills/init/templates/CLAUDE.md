@@ -442,7 +442,7 @@ Each finds this bundle by walking up for `okf.toml`, so they run from anywhere i
 - **`kb-graph`**: walk the wiki's cross-links. `roots` lists the root index sections, `node <path>` shows an article's links and backlinks, `neighbours <path> --depth N` expands from it, `shortest-path <a> <b>` connects two.
 - **`kb-read <path>`**: print one article, optionally one `--section`. Read-only, and refuses anything outside the wiki.
 - **`kb-index`**: regenerate every index file from article frontmatter, keeping the root index's frontmatter. `--check` verifies without writing. The compile-date badge is **preserved**, not recomputed; `--stamp-compiled` moves it to today and is reserved for `/kb:compile`.
-- **`kb-health`**: automated health checks; writes a timestamped report to `output/` and exits non-zero on issues.
+- **`kb-health`**: automated health checks; writes a timestamped report to `output/` and exits non-zero only on findings of level `error`. A clean run means no findings of level `error`; warnings and info findings do not fail it.
 - **`kb-provenance`**: `map`, `affected`, `classify`, `migrate`, `relink`.
 - **`kb-log add`**: add one entry to `wiki/log.md` in the dated form.
 - **`kb-upgrade`**: move a bundle from OKF 0.2 to 0.3. `--dry-run` shows the changes first.

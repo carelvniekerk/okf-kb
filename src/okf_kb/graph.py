@@ -185,7 +185,7 @@ class Graph:
         """
         wiki = wiki.resolve()
         root = (root or wiki.parent).resolve()
-        sources = sorted(wiki.rglob("*.md"))
+        sources = list(frontmatter.iter_markdown(wiki))
         node_paths = [p for p in sources if _is_node(p)]
         members = set(node_paths)
 

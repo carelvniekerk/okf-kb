@@ -24,7 +24,7 @@ from pathlib import Path
 import pytest
 from typer.testing import CliRunner
 
-from okf_kb import config, ingest, okf, provenance, search, stats
+from okf_kb import config, frontmatter, ingest, okf, provenance, search, stats
 
 # --------------------------------------------------------------------------
 # search.py — frontmatter parsing
@@ -347,10 +347,10 @@ def test_cli_with_nothing_in_scope_fails_cleanly(tmp_path, monkeypatch):
 
 
 def test_index_and_log_are_not_articles(tmp_path):
-    assert not search.is_article(tmp_path / "INDEX.md")
-    assert not search.is_article(tmp_path / "log.md")
-    assert not search.is_article(tmp_path / "_partial.md")
-    assert search.is_article(tmp_path / "article.md")
+    assert not frontmatter.is_article(tmp_path / "INDEX.md")
+    assert not frontmatter.is_article(tmp_path / "log.md")
+    assert not frontmatter.is_article(tmp_path / "_partial.md")
+    assert frontmatter.is_article(tmp_path / "article.md")
 
 
 # --------------------------------------------------------------------------

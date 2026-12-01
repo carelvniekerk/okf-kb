@@ -149,7 +149,7 @@ kb-health
 ```
 
 An empty wiki generates only the root index, which is correct.
-Fix anything `kb-health` reports before handing over, because a bundle born failing its own check teaches the user to ignore it.
+Fix every finding of level `error` before handing over, since clean means no findings of level `error`, because a bundle born failing its own check teaches the user to ignore it.
 Once `kb-health` exits 0, run `kb-index --health-passing`.
 Never pass `--health-passing` without that exit-0 run in this session, and never pass `--stamp-compiled`, which belongs to `/kb:compile`.
 
