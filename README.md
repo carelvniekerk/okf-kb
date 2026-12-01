@@ -26,7 +26,7 @@ never rewritten                 regenerated, cross-linked, indexed
 **`raw/` is yours.** Papers, clippings, transcripts, voice notes. Whatever
 lands here keeps its body verbatim — nothing rewrites what a source says.
 
-**`wiki/` is the agent's.** An OKF v0.2 bundle of synthesised articles,
+**`wiki/` is the agent's.** An OKF v0.3 bundle of synthesised articles,
 cross-linked, with generated indexes. You do not hand-edit it.
 
 **Compilation moves the first into the second**, with provenance tracked per

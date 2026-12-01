@@ -14,7 +14,7 @@ allowed-tools: Read Write Edit Bash(kb-*) Bash(kb-log add *) Bash(claude plugin 
 
 # Initialise a knowledge base
 
-Scaffold a new OKF v0.2 bundle in the current directory, in one pass: tooling verified, structure on disk and `kb-health` green.
+Scaffold a new OKF v0.3 bundle in the current directory, in one pass: tooling verified, structure on disk and `kb-health` green.
 Every key in `okf.toml` has a default, so interview only where the answer changes what you write.
 
 ## Contents

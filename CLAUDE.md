@@ -228,7 +228,7 @@ calls its zones `notes/` and `articles/` keeps calling them that.
 
 **`frontmatter.py` owns every read and write of YAML frontmatter.** Do not
 hand-roll a regex. The regex parsers it replaced could not represent nested
-structures, which OKF v0.2 requires.
+structures, which OKF v0.3 requires.
 
 **Only read-only commands accept `--kb`.** `kb-search`, `kb-graph`, `kb-read`
 and `kb-doctor bundles` resolve their scope through `config.resolve_roots`,

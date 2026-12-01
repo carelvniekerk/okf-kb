@@ -177,7 +177,7 @@ Main content organised with subheadings as appropriate.
 - **`title`** / **`description`**: `description` is used verbatim by the generated indexes, so write it to be read on its own.
 - **`generated`**: who produced the content and when. Written by the compiler on every create or substantive update.
 - **`verified`**: human sign-off. **Never write a `human:` actor on the human's behalf** (see `/kb:verify`). Absent means *unverified*, which is meaningful and honest, not a gap to fill.
-- **`status`**: `draft | stable | deprecated`. Absent defaults to `stable`. A wound-down project hub becomes `deprecated` rather than being deleted.
+- **`status`**: `draft | stable | deprecated`. Absent defaults to `stable`. A wound-down project hub becomes `deprecated` rather than being deleted. When another article replaces it, set `superseded_by` to that article's path from this file (`./new.md`), and `kb-search` shows the replacement in its place.
 - **`stale_after`**: absolute date, not a relative TTL. Omit `stale_after` when no review date is known. On a substantial rewrite, revisit an existing `stale_after` and ask whether the date still fits the new content.
 - **`sources`**: the OKF provenance array. `resource` is required and relative to the article that declares it, percent-encoded (`../../raw/papers/x.md`, or `my%20file.md` for a space), because OKF §6 resolves a path from its file. `kb-provenance relink` repairs a path after an article moves. `id` is kebab-case and unique within the article, and keys per-claim footnotes.
 - **`source_type`**: `technical | discussion | experiment | meeting`. Guides the update strategy during compilation.
