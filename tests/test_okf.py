@@ -189,7 +189,7 @@ class TestMigrate:
         sources = out.frontmatter["sources"]
         assert isinstance(sources, list)
         assert sources[0]["id"] == "alpha"
-        assert sources[0]["resource"] == "raw/notes/alpha.md"
+        assert sources[0]["resource"] == "../raw/notes/alpha.md"
         assert sources[0]["title"] == "Alpha Note"
         assert "author" not in sources[0]
 

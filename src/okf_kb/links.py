@@ -194,6 +194,10 @@ def canonical_source(
     path = source_path(resource, article, wiki, root, legacy=legacy)
     if path is None or not path.is_relative_to(root):
         return resource
+    anchored = resource.startswith(("./", "../", "/"))
+    if legacy and not anchored and not exists(path):
+        # Nothing says which directory a bare path to a missing file started from.
+        return resource
     return path.relative_to(root).as_posix()
 
 

@@ -23,17 +23,21 @@ that no human has signed off. Only an explicit human review may add it.
 
 from __future__ import annotations
 
+import copy
+import os
 import re
 from datetime import UTC
 from html import unescape
+from pathlib import Path
 from typing import TYPE_CHECKING, Any
+from urllib.parse import quote
 
+from okf_kb import config, gitmeta, links
 from okf_kb import frontmatter as fm
-from okf_kb import gitmeta
 
 if TYPE_CHECKING:
+    from collections.abc import Callable
     from datetime import date
-    from pathlib import Path
 
 #: Canonical key order for a migrated article. OKF core first, then the trust
 #: and lifecycle families, then provenance, then local extensions. Keys absent
@@ -164,6 +168,214 @@ def descriptions_from_index(index_path: Path) -> dict[str, str]:
     return found
 
 
+_ACTOR_RE = re.compile(r"[^\s/:]+/\S+|[A-Za-z][A-Za-z0-9+.-]*:\S+")
+_MODEL_RE = re.compile(r"claude-[a-z0-9.-]+")
+_TOP_KEY_RE = re.compile(r"^([A-Za-z_][\w-]*):")
+_FIELD_RE = re.compile(r"^(\s*(?:-\s+)?)(resource|author|by):(\s+)(.+?)\s*$")
+
+
+class FrontmatterEditError(ValueError):
+    """Raised when frontmatter cannot be edited line by line without changing it."""
+
+
+def is_actor(value: object) -> bool:
+    """Say whether a value is an OKF actor id (§7).
+
+    Args:
+        value: Any frontmatter value.
+
+    Returns:
+        ``True`` for ``<producer>/<version>`` and ``<scheme>:<id>``, ``False`` for
+        every other value, including a bare name and a non-string.
+
+    """
+    return isinstance(value, str) and _ACTOR_RE.fullmatch(value) is not None
+
+
+def as_actor(value: str) -> str:
+    """Put a recorded author into the OKF actor form (§7).
+
+    Args:
+        value: The author as recorded.
+
+    Returns:
+        ``process:claude`` for ``claude``, ``claude-code/<model>`` for a bare
+        model name, and the value unchanged when it already is an actor or is not
+        recognised.
+
+    """
+    if is_actor(value):
+        return value
+    if value == "claude":
+        return "process:claude"
+    if _MODEL_RE.fullmatch(value):
+        return f"claude-code/{value}"
+    return value
+
+
+def non_actor_authors(data: fm.Frontmatter) -> list[str]:
+    """List the identity values that are still not actors after :func:`as_actor`.
+
+    Args:
+        data: Parsed frontmatter.
+
+    Returns:
+        Each ``author``, ``generated.by`` and ``sources[].author`` string that
+        :func:`is_actor` rejects, in document order.
+
+    """
+    candidates: list[object] = [data.get("author")]
+    generated = data.get("generated")
+    if isinstance(generated, dict):
+        candidates.append(generated.get("by"))
+    candidates.extend(
+        entry.get("author")
+        for entry in fm.as_list(data.get("sources"))
+        if isinstance(entry, dict)
+    )
+    return [
+        value
+        for value in candidates
+        if isinstance(value, str) and not is_actor(as_actor(value))
+    ]
+
+
+def relative_resource(resource: str, page: Path, cfg: config.Config) -> str:
+    """Rewrite a source path relative to the page that declares it.
+
+    Also repairs a path whose depth went wrong because the page moved: leading
+    ``./`` and ``../`` segments are dropped and the rest is looked up from the
+    repository root.
+
+    Args:
+        resource: The value as written.
+        page: The declaring article, as an absolute path.
+        cfg: The bundle's configuration.
+
+    Returns:
+        The percent-encoded relative path. A URL, a ``/`` path and a value whose
+        file cannot be found come back unchanged.
+
+    """
+    if links.is_external(resource) or resource.startswith("/"):
+        return resource
+    # A fragment or query rides along unchanged: only the path part is looked up.
+    cut = re.search(r"[#?]", resource)
+    bare, suffix = (
+        (resource, "")
+        if cut is None
+        else (
+            resource[: cut.start()],
+            resource[cut.start() :],
+        )
+    )
+    path = links.source_path(bare, page, cfg.wiki, cfg.root, legacy=True)
+    if path is None or not links.exists(path):
+        tail = re.sub(r"^(?:\.{1,2}/)+", "", bare)
+        path = links.source_path(tail, page, cfg.wiki, cfg.root, legacy=True)
+        if path is None or not links.exists(path):
+            return resource
+    return quote(Path(os.path.relpath(path, page.parent)).as_posix()) + suffix
+
+
+def _expected(
+    data: fm.Frontmatter,
+    resource: Callable[[str], str],
+    *,
+    actors: bool,
+) -> fm.Frontmatter:
+    """Say what the frontmatter must parse to after the line edits."""
+    wanted = copy.deepcopy(data)
+    if actors and isinstance(wanted.get("author"), str):
+        wanted["author"] = as_actor(wanted["author"])
+    generated = wanted.get("generated")
+    if actors and isinstance(generated, dict) and isinstance(generated.get("by"), str):
+        generated["by"] = as_actor(generated["by"])
+    for entry in fm.as_list(wanted.get("sources")):
+        if not isinstance(entry, dict):
+            continue
+        if isinstance(entry.get("resource"), str):
+            entry["resource"] = resource(entry["resource"])
+        if actors and isinstance(entry.get("author"), str):
+            entry["author"] = as_actor(entry["author"])
+    return wanted
+
+
+def _line_edit(top: str, name: str, indent: str) -> bool | None:
+    """Say which edit a frontmatter line gets: ``True`` actor, ``False`` path."""
+    if top == "sources" and name == "resource":
+        return False
+    if (
+        (top == "sources" and name == "author")
+        or (top == "generated" and name == "by")
+        or (top == name == "author" and not indent)
+    ):
+        return True
+    return None
+
+
+def rewrite_frontmatter(
+    text: str,
+    resource: Callable[[str], str],
+    *,
+    actors: bool = True,
+) -> str:
+    """Normalise actors and source paths, one line at a time.
+
+    Args:
+        text: A whole markdown file.
+        resource: Maps an old source path to the new one.
+        actors: Whether to put authors into the actor form as well. ``False``
+            changes the source paths and nothing else.
+
+    Returns:
+        The file with only the affected frontmatter lines changed.
+
+    Raises:
+        FrontmatterEditError: If the edited block does not parse to the expected
+            data, which happens with flow-style or multi-line values.
+
+    """
+    crlf = text.count("\r\n")
+    if crlf and crlf != text.count("\n"):
+        msg = "mixed line endings; make them all the same by hand first"
+        raise FrontmatterEditError(msg)
+    # A file written with CRLF keeps it. The edit works on LF text and the
+    # endings go back afterwards, so that no body line changes.
+    text = text.replace("\r\n", "\n")
+    data, _ = fm.parse(text)
+    if not data:
+        return text.replace("\n", "\r\n") if crlf else text
+
+    lines = text.split("\n")
+    top = ""
+    for index in range(1, len(lines)):
+        line = lines[index]
+        if line.strip() == fm.DELIMITER:
+            break
+        if key := _TOP_KEY_RE.match(line):
+            top = key[1]
+        match = _FIELD_RE.match(line)
+        if match is None:
+            continue
+        indent, name, gap, written = match.groups()
+        kind = _line_edit(top, name, indent)
+        if kind is None or (kind and not actors):
+            continue
+        change = as_actor if kind else resource
+        quoting = written[0] if written[0] in "\"'" else ""
+        old = written[1:-1] if quoting else written
+        new = change(old)
+        if new != old:
+            lines[index] = f"{indent}{name}:{gap}{quoting}{new}{quoting}"
+
+    updated = "\n".join(lines)
+    if fm.parse(updated)[0] != _expected(data, resource, actors=actors):
+        msg = "frontmatter cannot be edited line by line; fix it by hand first"
+        raise FrontmatterEditError(msg)
+    return updated.replace("\n", "\r\n") if crlf else updated
+
+
 def source_id(resource: str, taken: set[str] | None = None) -> str:
     """Derive a stable, readable id for a source.
 
@@ -276,22 +488,20 @@ def source_author(resource: str, root: Path, raw_name: str) -> str | None:
         model or the file has no history.
 
     """
-    sha = gitmeta.creation_commit(_as_path(resource), zone=raw_name, cwd=root)
+    sha = gitmeta.creation_commit(Path(resource), zone=raw_name, cwd=root)
     if sha is None:
         return None
-    return gitmeta.commit_info(sha, cwd=root).model
-
-
-def _as_path(resource: str) -> Path:
-    from pathlib import Path  # noqa: PLC0415
-
-    return Path(resource)
+    model = gitmeta.commit_info(sha, cwd=root).model
+    return as_actor(model) if model else None
 
 
 def build_sources(
     frontmatter: fm.Frontmatter,
     root: Path,
     raw_name: str,
+    *,
+    article: Path | None = None,
+    wiki_name: str = "wiki",
 ) -> list[dict[str, Any]]:
     """Build the OKF ``sources`` list from an article's existing metadata.
 
@@ -301,6 +511,10 @@ def build_sources(
             legacy ``source_files`` and an already-migrated ``sources`` work.
         root: Repository root.
         raw_name: Directory name of the raw zone.
+        article: Repo-relative path of the declaring article. With it, each
+            ``resource`` is written relative to that page and percent-encoded
+            (OKF §6). Without it, the repo-relative path is kept.
+        wiki_name: Directory name of the wiki zone, for the legacy lookups.
 
     Returns:
         A list of OKF source mappings in the original declaration order.
@@ -308,32 +522,53 @@ def build_sources(
     """
     taken: set[str] = set()
     entries: list[dict[str, Any]] = []
+    repo_paths: list[str] = []
+    page = None if article is None else root / article
+    wiki = root / wiki_name
 
-    for resource in fm.source_resources(frontmatter):
+    for declared in fm.source_resources(frontmatter):
+        # Everything below looks the file up from the repository root, whatever
+        # form the declaration took.
+        resource = (
+            declared
+            if page is None
+            else links.canonical_source(declared, page, wiki, root, legacy=True)
+        )
+        written = declared
+        if page is not None and not links.is_external(resource):
+            written = quote(
+                Path(os.path.relpath(root / resource, page.parent)).as_posix(),
+            )
         entry: dict[str, Any] = {
             "id": source_id(resource, taken),
-            "resource": resource,
+            "resource": written,
             "title": source_title(resource, root),
         }
         author = source_author(resource, root, raw_name)
         if author:
             entry["author"] = author
-        modified = gitmeta.last_modified(_as_path(resource), cwd=root)
+        modified = gitmeta.last_modified(Path(resource), cwd=root)
         if modified:
             # A real date object serialises bare (`2026-04-07`), matching the
             # existing `date_added` / `date_updated` style rather than quoting.
             entry["last_modified"] = fm.as_date(modified) or modified
         entries.append(entry)
+        repo_paths.append(resource)
 
-    _disambiguate_titles(entries, raw_name)
+    _disambiguate_titles(entries, repo_paths, raw_name)
     return entries
 
 
-def _disambiguate_titles(entries: list[dict[str, Any]], raw_name: str) -> None:
+def _disambiguate_titles(
+    entries: list[dict[str, Any]],
+    repo_paths: list[str],
+    raw_name: str,
+) -> None:
     """Qualify duplicate source titles in place with their zone's role.
 
     Args:
-        entries: Source mappings, each with ``title`` and ``resource``.
+        entries: Source mappings, each with ``title``.
+        repo_paths: The repo-relative path of each entry, in the same order.
         raw_name: Directory name of the raw zone.
 
     """
@@ -341,10 +576,10 @@ def _disambiguate_titles(entries: list[dict[str, Any]], raw_name: str) -> None:
     for entry in entries:
         counts[entry["title"]] = counts.get(entry["title"], 0) + 1
 
-    for entry in entries:
+    for entry, path in zip(entries, repo_paths, strict=True):
         if counts[entry["title"]] < 2:  # noqa: PLR2004
             continue
-        qualifier = _ZONE_QUALIFIER.get(source_zone(entry["resource"], raw_name))
+        qualifier = _ZONE_QUALIFIER.get(source_zone(path, raw_name))
         if qualifier:
             entry["title"] = f"{entry['title']} ({qualifier})"
 
@@ -368,7 +603,7 @@ def build_generated(article: Path, root: Path, wiki_name: str) -> dict[str, Any]
 
     block: dict[str, Any] = {}
     if prov.commit.model:
-        block["by"] = prov.commit.model
+        block["by"] = as_actor(prov.commit.model)
     # OKF §5.2 shows `at` as ISO 8601 UTC. Normalised to `Z` so timestamps are
     # comparable across articles regardless of the committer's local offset.
     block["at"] = (
@@ -455,7 +690,13 @@ def migrate(  # noqa: PLR0913 (zone names are required keywords)
         and all(isinstance(entry, dict) for entry in declared)
     )
     if not keeps_sources:
-        sources = build_sources(data, root, raw_name)
+        sources = build_sources(
+            data,
+            root,
+            raw_name,
+            article=article,
+            wiki_name=wiki_name,
+        )
         if sources:
             data["sources"] = sources
         else:
@@ -549,7 +790,7 @@ def creation_date(resource: str, root: Path, raw_name: str) -> date | None:
         the ``raw/`` zone.
 
     """
-    sha = gitmeta.creation_commit(_as_path(resource), zone=raw_name, cwd=root)
+    sha = gitmeta.creation_commit(Path(resource), zone=raw_name, cwd=root)
     if sha is None:
         return None
     return gitmeta.commit_info(sha, cwd=root).date.date()
@@ -696,8 +937,6 @@ def render_sources_section(sources: list[dict[str, Any]], article: Path) -> str:
         The complete section including its heading, ending in a newline.
 
     """
-    from urllib.parse import quote  # noqa: PLC0415
-
     depth = len(article.parent.parts)
     prefix = "../" * depth
 
@@ -705,7 +944,12 @@ def render_sources_section(sources: list[dict[str, Any]], article: Path) -> str:
     for entry in sources:
         resource = str(entry.get("resource", ""))
         title = str(entry.get("title") or resource)
-        href = prefix + quote(resource)
+        # A file-relative or external resource is already a usable link target,
+        # and a bare repo-relative one needs the climb to the repository root.
+        anchored = resource.startswith(("./", "../", "/")) or links.is_external(
+            resource,
+        )
+        href = resource if anchored else prefix + quote(resource)
         lines.append(f"- [{title}]({href})")
     lines.append("")
     return "\n".join(lines)

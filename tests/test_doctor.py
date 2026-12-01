@@ -18,7 +18,7 @@ from typing import TYPE_CHECKING
 import pytest
 from typer.testing import CliRunner
 
-from okf_kb import config, doctor, extras
+from okf_kb import article, config, doctor, extras
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -135,7 +135,10 @@ def scope(tmp_path, monkeypatch) -> Path:
 def _kb(root: Path, articles: int) -> Path:
     (root / "wiki").mkdir(parents=True)
     (root / config.CONFIG_FILENAME).write_text("", encoding="utf-8")
-    (root / "wiki" / "INDEX.md").write_text("# Index\n", encoding="utf-8")
+    (root / "wiki" / "index.md").write_text(
+        '---\nokf_version: "0.3"\n---\n\n# Index\n',
+        encoding="utf-8",
+    )
     for n in range(articles):
         (root / "wiki" / f"a{n}.md").write_text("---\ntype: concept\n---\n")
     return root
@@ -161,6 +164,8 @@ def test_bundles_lists_every_bundle_in_scope(scope, tmp_path):
             "source": "project",
             "ok": True,
             "articles": 2,
+            "okf_version": "0.3",
+            "needs_upgrade": False,
         },
         {
             "name": "client",
@@ -168,6 +173,8 @@ def test_bundles_lists_every_bundle_in_scope(scope, tmp_path):
             "source": "project",
             "ok": True,
             "articles": 1,
+            "okf_version": "0.3",
+            "needs_upgrade": False,
         },
     ]
 
@@ -225,6 +232,7 @@ def test_paths_reports_the_defaults(tmp_path, monkeypatch):
         "raw": "raw",
         "output": "output",
         "log": "wiki/log.md",
+        "okf_version": "0.3",
     }
 
 
@@ -251,3 +259,17 @@ def test_paths_outside_a_bundle_is_an_error(tmp_path, monkeypatch):
 
     assert result.exit_code == 1
     assert "no okf.toml found" in result.output
+
+
+def test_a_malformed_min_version_is_a_bad_argument_not_an_old_install():
+    result = runner.invoke(doctor.app, ["--min-version", "abc"])
+
+    assert result.exit_code == 2
+    assert "dotted version" in result.output
+
+
+def test_a_requirement_with_fewer_parts_is_padded():
+    assert article.at_least("0.3", "0.3.0")
+    assert article.at_least("0.3.1", "0.3")
+    assert not article.at_least("0.2.9", "0.3")
+    assert not article.at_least("abc", "0.3")

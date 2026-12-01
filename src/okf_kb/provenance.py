@@ -13,15 +13,19 @@ from __future__ import annotations
 import json
 import re
 from pathlib import Path
-from typing import Annotated
+from typing import TYPE_CHECKING, Annotated
 from urllib.parse import unquote
 
 import typer
 from rich.console import Console
 from rich.table import Table
 
-from okf_kb import config, frontmatter, okf
+from okf_kb import config, frontmatter, links, okf
+from okf_kb.article import require_current
 from okf_kb.frontmatter import is_article
+
+if TYPE_CHECKING:
+    from collections.abc import Callable
 
 app = typer.Typer(help="Source provenance tracking for the knowledge base.")
 
@@ -139,6 +143,7 @@ def build_provenance_map(
     """
     raw_to_wiki: dict[str, list[str]] = {}
     wiki_to_raw: dict[str, list[str]] = {}
+    cfg = config.bundle_for_wiki(wiki_dir).config
     for md_file in sorted(wiki_dir.rglob("*.md")):
         if not is_article(md_file):
             continue
@@ -148,6 +153,17 @@ def build_provenance_map(
 
         # Try frontmatter first, fall back to Sources section links
         source_paths = _declared_sources(text)
+        # Pages at different depths write one file differently.
+        source_paths = [
+            links.canonical_source(
+                source,
+                md_file.resolve(),
+                cfg.wiki,
+                cfg.root,
+                legacy=True,
+            )
+            for source in source_paths
+        ]
         if not source_paths:
             source_paths = _parse_source_links(text, md_file, raw_name)
 
@@ -448,6 +464,22 @@ def _needs_migration(data: frontmatter.Frontmatter) -> bool:
     return not has_okf_sources or "generated" not in data
 
 
+def _current_bundle() -> config.Config:
+    """Load the enclosing bundle, or exit 1 when it is older than OKF v0.3.
+
+    Raises:
+        Exit: With status 1 and a message that names ``kb-upgrade``.
+
+    """
+    cfg = config.load()
+    try:
+        require_current(cfg)
+    except config.ConfigError as exc:
+        typer.echo(str(exc), err=True)
+        raise typer.Exit(1) from exc
+    return cfg
+
+
 def _write_migration(wiki_dir: Path | None) -> None:
     """Migrate every article that lacks OKF provenance, and report the result.
 
@@ -460,7 +492,7 @@ def _write_migration(wiki_dir: Path | None) -> None:
             written in that case.
 
     """
-    cfg = config.load()
+    cfg = _current_bundle()
     wiki_name = cfg.relative(cfg.wiki).as_posix()
     raw_name = cfg.relative(cfg.raw).as_posix()
     console = Console()
@@ -499,6 +531,79 @@ def _write_migration(wiki_dir: Path | None) -> None:
         console.print(f"changed {rel}")
 
     console.print(f"Changed {changed} article(s).")
+
+
+def _is_scope_descriptor(value: str) -> bool:
+    """Whether a ``resource`` is prose such as ``all queries in project X`` (§5.1)."""
+    return any(ch.isspace() for ch in value)
+
+
+def _unresolved_fix(cfg: config.Config, page: Path) -> Callable[[str], str]:
+    """Return a rewrite that repairs only a ``resource`` that does not resolve."""
+
+    def fix(value: str) -> str:
+        if links.is_external(value) or _is_scope_descriptor(value):
+            return value
+        found = links.source_path(value, page, cfg.wiki, cfg.root, legacy=False)
+        if found is not None and links.exists(found):
+            return value
+        return okf.relative_resource(value, page, cfg)
+
+    return fix
+
+
+@app.command()
+def relink(
+    write: Annotated[  # noqa: FBT002
+        bool,
+        typer.Option(
+            "--write",
+            help="Rewrite the source paths. Without it, only list the changes.",
+        ),
+    ] = False,
+) -> None:
+    """Repair ``sources[].resource`` paths that no longer resolve from their page.
+
+    A page that moves to another directory leaves its file-relative source paths
+    pointing nowhere. For each one that does not resolve, the path is rewritten
+    relative to the page's new place, and only that line changes: no actor,
+    ``generated.at``, ``verified`` record or body is touched. A dry run by
+    default.
+
+    Raises:
+        Exit: With status 1 on a bundle older than OKF v0.3, or when a page's
+            frontmatter cannot be edited line by line.
+
+    """
+    cfg = _current_bundle()
+    pending: dict[Path, str] = {}
+    for page in sorted(cfg.wiki.rglob("*.md")):
+        if not is_article(page):
+            continue
+        text = page.read_text(encoding="utf-8", newline="")
+        try:
+            updated = okf.rewrite_frontmatter(
+                text,
+                _unresolved_fix(cfg, page),
+                actors=False,
+            )
+        except (frontmatter.FrontmatterError, okf.FrontmatterEditError) as exc:
+            typer.echo(f"{page.relative_to(cfg.root)}: {exc}", err=True)
+            raise typer.Exit(1) from exc
+        if updated == text:
+            continue
+        rel = page.relative_to(cfg.root)
+        for old, new in zip(text.splitlines(), updated.splitlines(), strict=True):
+            if old != new:
+                typer.echo(f"{rel}: {old.strip()} -> {new.strip()}")
+        pending[page] = updated
+    if write:
+        # Every page parsed and edited before the first write, so one that
+        # cannot be edited stops the run with nothing changed.
+        for page, updated in pending.items():
+            page.write_text(updated, encoding="utf-8", newline="")
+    verb = "Relinked" if write else "Would relink"
+    typer.echo(f"{verb} {len(pending)} page(s).")
 
 
 @app.command()

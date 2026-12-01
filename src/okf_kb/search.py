@@ -18,7 +18,7 @@ from typing import TYPE_CHECKING, Annotated, Any
 
 import typer
 
-from okf_kb import config, frontmatter
+from okf_kb import article, config, frontmatter
 from okf_kb.article import CURRENT_STATUSES, split_emoji
 from okf_kb.frontmatter import is_article
 
@@ -366,6 +366,9 @@ def main(  # noqa: PLR0913, PLR0917
     except config.ConfigError as exc:
         typer.echo(f"error: {exc}", err=True)
         raise typer.Exit(1) from exc
+
+    for warning in article.legacy_warnings(bundles):
+        typer.echo(warning, err=True)
 
     results = search(
         query,

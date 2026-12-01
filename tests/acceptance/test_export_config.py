@@ -20,11 +20,11 @@ def test_ac_5_consolidate_reads_the_configured_wiki_zone(tmp_path, monkeypatch):
     (tmp_path / "okf.toml").write_text('[paths]\nwiki = "articles"\n', encoding="utf-8")
     articles = tmp_path / "articles"
     (articles / "concepts").mkdir(parents=True)
-    (articles / "INDEX.md").write_text("# Index heading\n", encoding="utf-8")
+    (articles / "index.md").write_text("# Index heading\n", encoding="utf-8")
     (articles / "concepts" / "a.md").write_text("# Article heading\n", encoding="utf-8")
     decoy = tmp_path / "wiki"
     decoy.mkdir()
-    (decoy / "INDEX.md").write_text("# DECOY index\n", encoding="utf-8")
+    (decoy / "index.md").write_text("# DECOY index\n", encoding="utf-8")
     (decoy / "z.md").write_text("# DECOY article\n", encoding="utf-8")
     out = tmp_path / "all.md"
     monkeypatch.chdir(articles / "concepts")

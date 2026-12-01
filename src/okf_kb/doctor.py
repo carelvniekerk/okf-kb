@@ -14,14 +14,16 @@ paths`` answers the one a writing skill needs: what this bundle calls its zones.
 
 from __future__ import annotations
 
+import importlib.metadata
 import json
+import re
 import shutil
 from dataclasses import asdict, dataclass, field
 from typing import TYPE_CHECKING, Annotated, Any
 
 import typer
 
-from okf_kb import config, extras
+from okf_kb import article, config, extras
 from okf_kb.frontmatter import is_article
 
 if TYPE_CHECKING:
@@ -72,6 +74,8 @@ class BundleState:
     source: str
     ok: bool
     articles: int
+    okf_version: str = ""
+    needs_upgrade: bool = False
 
 
 @dataclass
@@ -135,6 +139,13 @@ def main(
         bool,
         typer.Option("--json-output", help="Emit the report as JSON."),
     ] = False,
+    min_version: Annotated[
+        str | None,
+        typer.Option(
+            "--min-version",
+            help="Exit 1 unless the installed okf-kb is at least this version.",
+        ),
+    ] = None,
 ) -> None:
     """Check the install and report what is missing.
 
@@ -146,13 +157,20 @@ def main(
         ctx: The typer context, used to step aside when a subcommand runs.
         require: Extras or plugins that must be fully installed.
         json_output: Emit the report as JSON.
+        min_version: The lowest okf-kb version the caller accepts.
 
     Raises:
         typer.BadParameter: If ``--require`` names an unknown extra or plugin.
-        typer.Exit: With code 1 when a required component is missing.
+        typer.Exit: With code 1 when a required component is missing, or the
+            installed version is older than ``--min-version``.
 
     """
+    if min_version is not None:
+        _check_min_version(min_version)
     if ctx.invoked_subcommand is not None:
+        return
+    if min_version is not None and not require and not json_output:
+        typer.echo(f"okf-kb {importlib.metadata.version('okf-kb')} is recent enough.")
         return
     wanted: list[str] = []
     for name in require or []:
@@ -178,6 +196,30 @@ def main(
         _print_report(core, states)
 
     if not core.ok or any(not states[extra].ok for extra in wanted):
+        raise typer.Exit(1)
+
+
+def _check_min_version(wanted: str) -> None:
+    """Exit 1 when the installed okf-kb is older than ``wanted``.
+
+    Args:
+        wanted: A dotted version such as ``0.2.0``.
+
+    Raises:
+        typer.BadParameter: If ``wanted`` is not a dotted version.
+        typer.Exit: With code 1 and the command that reinstalls the package.
+
+    """
+    if not re.fullmatch(r"\d+(\.\d+)*", wanted):
+        msg = f"expected a dotted version such as 0.2.0, got {wanted!r}"
+        raise typer.BadParameter(msg, param_hint="--min-version")
+    installed = importlib.metadata.version("okf-kb")
+    if not article.at_least(installed, wanted):
+        typer.echo(
+            f"okf-kb {installed} is older than the {wanted} this needs. "
+            f"Reinstall it: {extras.install_command()}",
+            err=True,
+        )
         raise typer.Exit(1)
 
 
@@ -223,12 +265,14 @@ def _bundle_state(bundle: config.Bundle) -> BundleState:
         bundle: The bundle to describe.
 
     Returns:
-        Its name, root, source, whether ``okf.toml`` is present, and how many
-        articles its wiki holds.
+        Its name, root, source, whether ``okf.toml`` is present, how many
+        articles its wiki holds, the OKF version it declares and whether that
+        needs ``kb-upgrade``.
 
     """
     root = bundle.config.root
     wiki = bundle.config.wiki
+    version = article.bundle_version(bundle.config)
     articles = (
         sum(1 for p in wiki.rglob("*.md") if is_article(p)) if wiki.is_dir() else 0
     )
@@ -238,6 +282,8 @@ def _bundle_state(bundle: config.Bundle) -> BundleState:
         source=bundle.source,
         ok=(root / config.CONFIG_FILENAME).is_file(),
         articles=articles,
+        okf_version=version,
+        needs_upgrade=article.is_legacy(version),
     )
 
 
@@ -329,7 +375,7 @@ def paths_report(start: Path | None = None) -> dict[str, str]:
     Returns:
         ``root`` as an absolute path, then ``wiki``, ``raw``, ``output`` and
         ``log`` relative to it, in the form a skill uses in commands it runs
-        from the root.
+        from the root, and the ``okf_version`` the bundle declares.
 
     Raises:
         ConfigError: If no bundle encloses ``start``, or its config is invalid.
@@ -342,6 +388,7 @@ def paths_report(start: Path | None = None) -> dict[str, str]:
         "raw": cfg.relative(cfg.raw).as_posix(),
         "output": cfg.relative(cfg.output).as_posix(),
         "log": cfg.relative(cfg.wiki / "log.md").as_posix(),
+        "okf_version": article.bundle_version(cfg),
     }
 
 

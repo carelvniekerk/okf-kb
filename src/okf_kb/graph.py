@@ -35,7 +35,7 @@ from typing import TYPE_CHECKING, Annotated, Any
 import typer
 
 from okf_kb import config, frontmatter, links
-from okf_kb.article import INDEX_FILENAME, Article
+from okf_kb.article import INDEX_FILENAME, Article, find_index, is_index_filename
 from okf_kb.frontmatter import is_article
 
 if TYPE_CHECKING:
@@ -93,7 +93,7 @@ class Node:
     @property
     def is_index(self) -> bool:
         """Whether this node is an ``INDEX.md`` entry point."""
-        return self.path.name == INDEX_FILENAME
+        return is_index_filename(self.path.name)
 
 
 @dataclass(frozen=True)
@@ -297,8 +297,8 @@ class Graph:
             One section per ``##`` to ``####`` heading, in document order.
 
         """
-        index = self.wiki / INDEX_FILENAME
-        if not index.is_file():
+        index = find_index(self.wiki)
+        if index is None:
             return ()
         _, body = _tolerant_split(index.read_text(encoding="utf-8"))
 
@@ -539,7 +539,7 @@ def _is_node(path: Path) -> bool:
         ``True`` for articles and for ``INDEX.md`` files.
 
     """
-    return is_article(path) or path.name == INDEX_FILENAME
+    return is_article(path) or is_index_filename(path.name)
 
 
 def _tolerant_split(text: str) -> tuple[frontmatter.Frontmatter, str]:
@@ -597,7 +597,7 @@ def _make_node(
         tier=article.tier,
         out=tuple(out),
         inbound=tuple(inbound),
-        indexes=tuple(dict.fromkeys(p for p in inbound if p.name == INDEX_FILENAME)),
+        indexes=tuple(dict.fromkeys(p for p in inbound if is_index_filename(p.name))),
     )
 
 

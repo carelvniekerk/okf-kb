@@ -1,6 +1,6 @@
 [project]
 name = "okf-kb"
-version = "0.1.0"
+version = "0.2.0"
 description = "Tooling for agent-maintained Open Knowledge Format knowledge bases"
 readme = "README.md"
 requires-python = ">=3.14,<3.15"
@@ -28,6 +28,8 @@ video = ["mlx-whisper>=0.4.3", "python-slugify>=8.0.4", "yt-dlp>=2026.3.17"]
 all = ["okf-kb[ingest,video]"]
 
 [project.scripts]
+kb-upgrade = "okf_kb.upgrade:app"
+kb-log = "okf_kb.logbook:app"
 kb-search = "okf_kb.search:app"
 kb-stats = "okf_kb.stats:app"
 kb-export = "okf_kb.export:app"
@@ -84,9 +86,9 @@ name = "Read-side modules sit above the shared model and config"
 type = "layers"
 layers = [
     "okf_kb.mcp_server",
-    "okf_kb.read | okf_kb.stats | okf_kb.health",
+    "okf_kb.read | okf_kb.stats | okf_kb.health | okf_kb.upgrade",
     "okf_kb.graph | okf_kb.search | okf_kb.index_gen | okf_kb.provenance | okf_kb.doctor | okf_kb.ingest | okf_kb.export",
-    "okf_kb.okf",
+    "okf_kb.okf | okf_kb.logbook",
     "okf_kb.gitmeta | okf_kb.article | okf_kb.links | okf_kb.extras",
     "okf_kb.frontmatter",
     "okf_kb.config",
@@ -101,6 +103,8 @@ forbidden_modules = [
     "okf_kb.export",
     "okf_kb.provenance",
     "okf_kb.index_gen",
+    "okf_kb.upgrade",
+    "okf_kb.logbook",
     "okf_kb.okf",
     "okf_kb.gitmeta",
     "okf_kb.video",
@@ -122,5 +126,7 @@ source_modules = [
     "okf_kb.ingest",
     "okf_kb.export",
     "okf_kb.okf",
+    "okf_kb.upgrade",
+    "okf_kb.logbook",
 ]
 forbidden_modules = ["okf_kb.video"]

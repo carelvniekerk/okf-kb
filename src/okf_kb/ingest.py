@@ -27,7 +27,7 @@ from urllib.parse import urljoin
 
 import typer
 
-from okf_kb import config, extras, frontmatter, okf
+from okf_kb import article, config, extras, frontmatter, okf
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -1107,6 +1107,10 @@ def convert(
 
     """
     cfg = config.load()
+    try:
+        article.require_current(cfg)
+    except config.ConfigError as exc:
+        _fail(str(exc))
     source = file.resolve()
     suffix = source.suffix.lower()
     if suffix == ".md":

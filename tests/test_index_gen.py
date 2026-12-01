@@ -16,7 +16,7 @@ from pathlib import Path
 
 from typer.testing import CliRunner
 
-from okf_kb import article, health, index_gen
+from okf_kb import article, config, health, index_gen
 from okf_kb import frontmatter as fm
 
 runner = CliRunner()
@@ -137,18 +137,18 @@ def test_index_generated_for_every_article_bearing_directory(tmp_path):
     wiki = _fixture_wiki(tmp_path)
     rendered = index_gen.build_indexes(wiki)
     assert set(rendered) == {
-        wiki / "INDEX.md",
-        wiki / "tools" / "INDEX.md",
-        wiki / "personal" / "INDEX.md",
-        wiki / "projects" / "INDEX.md",
-        wiki / "projects" / "car-bench" / "INDEX.md",
+        wiki / "index.md",
+        wiki / "tools" / "index.md",
+        wiki / "personal" / "index.md",
+        wiki / "projects" / "index.md",
+        wiki / "projects" / "car-bench" / "index.md",
     }
 
 
 def test_container_directory_index_lists_its_subdirectories(tmp_path):
     wiki = _fixture_wiki(tmp_path)
     rendered = index_gen.build_indexes(wiki)
-    text = rendered[wiki / "projects" / "INDEX.md"]
+    text = rendered[wiki / "projects" / "index.md"]
     assert "## 📁 Subdirectories" in text
     assert "](./car-bench/) — 2 articles" in text
 
@@ -156,12 +156,12 @@ def test_container_directory_index_lists_its_subdirectories(tmp_path):
 def test_leaf_directory_index_has_no_subdirectories_section(tmp_path):
     wiki = _fixture_wiki(tmp_path)
     rendered = index_gen.build_indexes(wiki)
-    assert "## 📁 Subdirectories" not in rendered[wiki / "tools" / "INDEX.md"]
+    assert "## 📁 Subdirectories" not in rendered[wiki / "tools" / "index.md"]
 
 
 def test_subdirectory_index_lists_its_own_articles(tmp_path):
     wiki = _fixture_wiki(tmp_path)
-    text = index_gen.build_indexes(wiki)[wiki / "tools" / "INDEX.md"]
+    text = index_gen.build_indexes(wiki)[wiki / "tools" / "index.md"]
     assert "[Alpha](./alpha.md) — First tool." in text
     assert "[Beta](./beta.md) — Second tool." in text
     assert "1 source ·" in text
@@ -184,18 +184,23 @@ def test_subdirectory_indexes_carry_no_frontmatter(tmp_path):
 
 def test_root_index_carries_the_okf_frontmatter(tmp_path):
     wiki = _fixture_wiki(tmp_path)
-    text = index_gen.build_indexes(wiki)[wiki / "INDEX.md"]
+    text = index_gen.build_indexes(wiki)[wiki / "index.md"]
     data, body = fm.parse(text)
-    assert data == {"okf_version": "0.2", "kb_format": "1.0"}
+    assert data == {
+        "okf_version": "0.3",
+        "kb_format": "2.0",
+        "title": "🧠 Knowledge Base",
+        "description": config.DEFAULT_DESCRIPTION,
+    }
     assert body.lstrip().startswith("# 🧠 Knowledge Base")
 
 
 def test_root_index_frontmatter_versions_stay_strings(tmp_path):
-    """Unquoted, YAML would read ``0.2`` as a float and lose the version."""
+    """Unquoted, YAML would read ``0.3`` as a float and lose the version."""
     wiki = _fixture_wiki(tmp_path)
-    text = index_gen.build_indexes(wiki)[wiki / "INDEX.md"]
-    assert 'okf_version: "0.2"' in text
-    assert 'kb_format: "1.0"' in text
+    text = index_gen.build_indexes(wiki)[wiki / "index.md"]
+    assert 'okf_version: "0.3"' in text
+    assert 'kb_format: "2.0"' in text
 
 
 # -- computed badges ---------------------------------------------------------
@@ -207,32 +212,32 @@ def test_source_badge_counts_unique_resources_not_the_sum(tmp_path):
     articles = root.all_articles()
 
     assert sum(len(a.source_resources) for a in articles) == 7
-    assert index_gen.unique_sources(articles) == [
+    assert index_gen.unique_sources(articles, wiki) == [
         "raw/beta.md",
         "raw/gamma.md",
         "raw/shared.md",
     ]
 
-    text = index_gen.build_indexes(wiki)[wiki / "INDEX.md"]
+    text = index_gen.build_indexes(wiki)[wiki / "index.md"]
     assert "badge/sources-3-green" in text
     assert "badge/sources-7-green" not in text
 
 
 def test_article_badge_counts_articles(tmp_path):
     wiki = _fixture_wiki(tmp_path)
-    text = index_gen.build_indexes(wiki)[wiki / "INDEX.md"]
+    text = index_gen.build_indexes(wiki)[wiki / "index.md"]
     assert "badge/articles-5-blue" in text
 
 
 def test_compiled_badge_uses_the_given_date(tmp_path):
     wiki = _fixture_wiki(tmp_path)
-    text = index_gen.build_indexes(wiki, dt.date(2026, 8, 16))[wiki / "INDEX.md"]
+    text = index_gen.build_indexes(wiki, dt.date(2026, 8, 16))[wiki / "index.md"]
     assert "badge/compiled-2026--08--16-lightgrey" in text
 
 
 def test_compiled_badge_falls_back_to_today_without_an_existing_index(tmp_path):
     wiki = _fixture_wiki(tmp_path)
-    text = index_gen.build_indexes(wiki)[wiki / "INDEX.md"]
+    text = index_gen.build_indexes(wiki)[wiki / "index.md"]
     today = index_gen.shield_escape(dt.date.today().isoformat())  # noqa: DTZ011
     assert f"badge/compiled-{today}-lightgrey" in text
 
@@ -256,14 +261,14 @@ def test_read_compiled_returns_none_without_an_index(tmp_path):
 
 def test_read_compiled_returns_none_when_the_badge_is_absent(tmp_path):
     wiki = _fixture_wiki(tmp_path)
-    (wiki / "INDEX.md").write_text("# no badge here\n", encoding="utf-8")
+    (wiki / "index.md").write_text("# no badge here\n", encoding="utf-8")
     assert index_gen.read_compiled(wiki) is None
 
 
 def test_regeneration_preserves_the_committed_compile_date(tmp_path):
     wiki = _fixture_wiki(tmp_path)
     index_gen.write_indexes(index_gen.build_indexes(wiki, dt.date(2026, 8, 16)))
-    text = index_gen.build_indexes(wiki)[wiki / "INDEX.md"]
+    text = index_gen.build_indexes(wiki)[wiki / "index.md"]
     assert "badge/compiled-2026--08--16-lightgrey" in text
 
 
@@ -272,7 +277,7 @@ def test_cli_leaves_the_compile_date_alone_by_default(tmp_path):
     index_gen.write_indexes(index_gen.build_indexes(wiki, dt.date(2026, 8, 16)))
     result = runner.invoke(index_gen.app, ["--wiki-dir", str(wiki)])
     assert result.exit_code == 0
-    assert "badge/compiled-2026--08--16-lightgrey" in (wiki / "INDEX.md").read_text()
+    assert "badge/compiled-2026--08--16-lightgrey" in (wiki / "index.md").read_text()
 
 
 def test_cli_stamp_compiled_moves_the_date_to_today(tmp_path):
@@ -284,7 +289,7 @@ def test_cli_stamp_compiled_moves_the_date_to_today(tmp_path):
     )
     assert result.exit_code == 0
     today = index_gen.shield_escape(dt.date.today().isoformat())  # noqa: DTZ011
-    assert f"badge/compiled-{today}-lightgrey" in (wiki / "INDEX.md").read_text()
+    assert f"badge/compiled-{today}-lightgrey" in (wiki / "index.md").read_text()
 
 
 def test_cli_rejects_stamp_compiled_together_with_compiled(tmp_path):
@@ -309,14 +314,14 @@ def test_check_does_not_go_stale_as_the_calendar_advances(tmp_path):
 
 def test_health_badge_defaults_to_unknown(tmp_path):
     wiki = _fixture_wiki(tmp_path)
-    text = index_gen.build_indexes(wiki)[wiki / "INDEX.md"]
+    text = index_gen.build_indexes(wiki)[wiki / "index.md"]
     assert "badge/health-unknown-lightgrey" in text
     assert "brightgreen" not in text
 
 
 def test_health_badge_flips_only_with_the_explicit_flag(tmp_path):
     wiki = _fixture_wiki(tmp_path)
-    text = index_gen.build_indexes(wiki, health_passing=True)[wiki / "INDEX.md"]
+    text = index_gen.build_indexes(wiki, health_passing=True)[wiki / "index.md"]
     assert "badge/health-%E2%9C%93%20passing-brightgreen" in text
     assert "health-unknown" not in text
 
@@ -325,7 +330,7 @@ def test_cli_health_badge_defaults_to_unknown(tmp_path):
     wiki = _fixture_wiki(tmp_path)
     result = runner.invoke(index_gen.app, ["--wiki-dir", str(wiki)])
     assert result.exit_code == 0
-    assert "badge/health-unknown-lightgrey" in (wiki / "INDEX.md").read_text()
+    assert "badge/health-unknown-lightgrey" in (wiki / "index.md").read_text()
 
 
 def test_cli_health_passing_flag_sets_the_passing_badge(tmp_path):
@@ -335,7 +340,7 @@ def test_cli_health_passing_flag_sets_the_passing_badge(tmp_path):
         ["--wiki-dir", str(wiki), "--health-passing"],
     )
     assert result.exit_code == 0
-    assert "brightgreen" in (wiki / "INDEX.md").read_text()
+    assert "brightgreen" in (wiki / "index.md").read_text()
 
 
 # -- trust tiers (OKF §5.2) --------------------------------------------------
@@ -382,7 +387,7 @@ def test_every_tier_renders_a_distinct_badge(tmp_path):
         "sec/c.md",
         _article("C", "Human.", ["raw/c.md"], verified="human:carel"),
     )
-    text = index_gen.build_indexes(wiki)[wiki / "sec" / "INDEX.md"]
+    text = index_gen.build_indexes(wiki)[wiki / "sec" / "index.md"]
     assert index_gen.TIER_BADGES[article.TIER_UNVERIFIED] in text
     assert index_gen.TIER_BADGES[article.TIER_MACHINE] in text
     assert index_gen.TIER_BADGES[article.TIER_HUMAN] in text
@@ -391,11 +396,11 @@ def test_every_tier_renders_a_distinct_badge(tmp_path):
 def test_stable_status_gets_no_badge_but_draft_does(tmp_path):
     wiki = tmp_path / "wiki"
     _write(wiki, "sec/a.md", _article("A", "Stable.", ["raw/a.md"]))
-    text = index_gen.build_indexes(wiki)[wiki / "sec" / "INDEX.md"]
+    text = index_gen.build_indexes(wiki)[wiki / "sec" / "index.md"]
     assert "badge/status-" not in text
 
     _write(wiki, "sec/b.md", _article("B", "Draft.", ["raw/b.md"], status="draft"))
-    text = index_gen.build_indexes(wiki)[wiki / "sec" / "INDEX.md"]
+    text = index_gen.build_indexes(wiki)[wiki / "sec" / "index.md"]
     assert "![status](https://img.shields.io/badge/status-draft-yellow)" in text
 
 
@@ -404,14 +409,14 @@ def test_stable_status_gets_no_badge_but_draft_does(tmp_path):
 
 def test_leading_emoji_moves_from_the_title_into_the_bullet(tmp_path):
     wiki = _fixture_wiki(tmp_path)
-    text = index_gen.build_indexes(wiki)[wiki / "projects" / "car-bench" / "INDEX.md"]
+    text = index_gen.build_indexes(wiki)[wiki / "projects" / "car-bench" / "index.md"]
     assert "- 🏁 [Overview](./overview.md)" in text
     assert "- 📐 [Reference](./reference.md)" in text
 
 
 def test_titleless_emoji_defaults_to_the_page_icon(tmp_path):
     wiki = _fixture_wiki(tmp_path)
-    text = index_gen.build_indexes(wiki)[wiki / "tools" / "INDEX.md"]
+    text = index_gen.build_indexes(wiki)[wiki / "tools" / "index.md"]
     assert "- 📄 [Alpha](./alpha.md)" in text
 
 
@@ -435,7 +440,7 @@ def test_tag_badges_are_capped(tmp_path):
         "sec/a.md",
         _article("A", "Many tags.", ["raw/a.md"], tags=["t1", "t2", "t3", "t4", "t5"]),
     )
-    text = index_gen.build_indexes(wiki)[wiki / "sec" / "INDEX.md"]
+    text = index_gen.build_indexes(wiki)[wiki / "sec" / "index.md"]
     assert "badge/-t4-" in text
     assert "badge/-t5-" not in text
 
@@ -445,7 +450,7 @@ def test_tag_badges_are_capped(tmp_path):
 
 def test_root_index_groups_sections_under_curated_headings(tmp_path):
     wiki = _fixture_wiki(tmp_path)
-    text = index_gen.build_indexes(wiki)[wiki / "INDEX.md"]
+    text = index_gen.build_indexes(wiki)[wiki / "index.md"]
     assert "## 🛠️ Development & Tools" in text
     assert "## 📬 Other" in text
     assert "## 🏁 Projects" in text
@@ -458,7 +463,7 @@ def test_root_index_groups_sections_under_curated_headings(tmp_path):
 
 def test_root_index_links_every_article_by_its_full_path(tmp_path):
     wiki = _fixture_wiki(tmp_path)
-    text = index_gen.build_indexes(wiki)[wiki / "INDEX.md"]
+    text = index_gen.build_indexes(wiki)[wiki / "index.md"]
     for link in (
         "./tools/alpha.md",
         "./tools/beta.md",
@@ -472,7 +477,7 @@ def test_root_index_links_every_article_by_its_full_path(tmp_path):
 def test_unmapped_directory_is_not_dropped_from_the_root_index(tmp_path):
     wiki = _fixture_wiki(tmp_path)
     _write(wiki, "brand-new/delta.md", _article("Delta", "New section.", ["raw/d.md"]))
-    text = index_gen.build_indexes(wiki)[wiki / "INDEX.md"]
+    text = index_gen.build_indexes(wiki)[wiki / "index.md"]
     assert index_gen.FALLBACK_GROUP_TITLE in text
     assert "](./brand-new/delta.md)" in text
 
@@ -491,10 +496,10 @@ def test_check_passes_immediately_after_a_write(tmp_path):
 def test_check_reports_a_missing_index(tmp_path):
     wiki = _fixture_wiki(tmp_path)
     runner.invoke(index_gen.app, ["--wiki-dir", str(wiki)])
-    (wiki / "tools" / "INDEX.md").unlink()
+    (wiki / "tools" / "index.md").unlink()
     result = runner.invoke(index_gen.app, ["--wiki-dir", str(wiki), "--check"])
     assert result.exit_code == 1
-    assert "tools/INDEX.md" in result.output.replace("\\", "/")
+    assert "tools/index.md" in result.output.replace("\\", "/")
     assert "missing" in result.output
 
 
@@ -511,7 +516,7 @@ def test_check_does_not_write(tmp_path):
     wiki = _fixture_wiki(tmp_path)
     result = runner.invoke(index_gen.app, ["--wiki-dir", str(wiki), "--check"])
     assert result.exit_code == 1
-    assert not (wiki / "INDEX.md").exists()
+    assert not (wiki / "index.md").exists()
 
 
 def test_rewriting_unchanged_indexes_is_a_no_op(tmp_path):
@@ -536,7 +541,7 @@ def test_invalid_compiled_date_is_rejected(tmp_path):
 def test_health_flags_a_directory_missing_its_index(tmp_path):
     wiki = _fixture_wiki(tmp_path)
     runner.invoke(index_gen.app, ["--wiki-dir", str(wiki)])
-    (wiki / "personal" / "INDEX.md").unlink()
+    (wiki / "personal" / "index.md").unlink()
     issues = health.check_subdir_indexes(wiki)
     assert len(issues) == 1
     assert "personal/" in issues[0]

@@ -34,25 +34,29 @@ from typing import TYPE_CHECKING, Annotated
 
 import typer
 
-from okf_kb import config
+from okf_kb import config, links
 from okf_kb import frontmatter as fm
 from okf_kb.article import (
     DEFAULT_STATUS,
     INDEX_FILENAME,
+    KB_FORMAT,
+    OKF_VERSION,
     TIER_HUMAN,
     TIER_MACHINE,
     TIER_UNVERIFIED,
     Article,
+    at_least,
+    find_index,
+    is_legacy,
+    require_current,
+    root_metadata,
     split_emoji,
 )
 
 if TYPE_CHECKING:
     from collections.abc import Mapping
 
-app = typer.Typer(help="Generate the wiki's INDEX.md files from article frontmatter.")
-
-#: Frontmatter for the bundle root index only (OKF §8, §12).
-ROOT_FRONTMATTER: dict[str, str] = {"okf_version": "0.2", "kb_format": "1.0"}
+app = typer.Typer(help="Generate the wiki's index files from article frontmatter.")
 
 ROOT_TITLE = "🧠 Knowledge Base"
 
@@ -276,22 +280,49 @@ def _taxonomy(
     return cfg.title, groups, titles
 
 
-def _root_frontmatter(cfg: config.Config | None) -> dict[str, str]:
-    """Build the root index's frontmatter, per OKF §8 and §12.
-
-    The spec versions live in the bundle's config, so the generated index
-    cannot drift from what the bundle declares about itself.
+def _bundle_metadata(wiki: Path, cfg: config.Config | None) -> fm.Frontmatter:
+    """Build the root index frontmatter, keeping what is there (OKF §8.1).
 
     Args:
-        cfg: The bundle's configuration, if it has one.
+        wiki: The wiki root.
+        cfg: The bundle's configuration, which seeds a title and description
+            for a bundle whose index has none yet.
 
     Returns:
-        The ``okf_version`` / ``kb_format`` mapping.
+        The mapping to write, with the current versions unless the index
+        already declares a newer one.
 
     """
-    if cfg is None:
-        return dict(ROOT_FRONTMATTER)
-    return {"okf_version": cfg.okf_version, "kb_format": cfg.kb_format}
+    existing = root_metadata(wiki)
+    declared = str(existing.get("okf_version") or "")
+    newer = bool(declared) and not is_legacy(declared)
+    seeds = {
+        "title": config.DEFAULT_TITLE if cfg is None else cfg.title,
+        "description": config.DEFAULT_DESCRIPTION if cfg is None else cfg.description,
+    }
+    meta: fm.Frontmatter = {
+        "okf_version": declared if newer else OKF_VERSION,
+        "kb_format": KB_FORMAT,
+        **{key: existing.get(key) or seed for key, seed in seeds.items()},
+    }
+    meta.update({k: v for k, v in existing.items() if k not in meta})
+    return meta
+
+
+def seed_metadata(cfg: config.Config) -> dict[str, str]:
+    """Return the title and description that ``okf.toml`` seeds a root index with.
+
+    This is the one place outside :mod:`okf_kb.config` that reads those fields,
+    so ``kb-upgrade`` asks here instead of reading them itself.
+
+    Args:
+        cfg: The bundle's configuration.
+
+    Returns:
+        ``title`` and ``description``.
+
+    """
+    return {"title": cfg.title, "description": cfg.description}
 
 
 def section_title(rel: str, titles: Mapping[str, str] | None = None) -> str:
@@ -370,7 +401,7 @@ def _child_sort_key(node: DirNode) -> tuple[dt.date, str]:
     return (min(dates) if dates else dt.date.max, node.name)
 
 
-def unique_sources(articles: list[Article]) -> list[str]:
+def unique_sources(articles: list[Article], wiki: Path) -> list[str]:
     """Return every distinct source resource across a set of articles.
 
     The same raw file commonly feeds several articles — the CCEP meeting notes
@@ -379,12 +410,27 @@ def unique_sources(articles: list[Article]) -> list[str]:
 
     Args:
         articles: The articles to survey.
+        wiki: The wiki root, against which relative paths are read.
 
     Returns:
-        Distinct ``sources[].resource`` values, sorted.
+        Distinct sources, sorted, each named from the repository root so that
+        two pages at different depths count one file once.
 
     """
-    return sorted({resource for a in articles for resource in a.source_resources})
+    cfg = config.bundle_for_wiki(wiki).config
+    return sorted(
+        {
+            links.canonical_source(
+                resource,
+                a.path.resolve(),
+                cfg.wiki,
+                cfg.root,
+                legacy=True,
+            )
+            for a in articles
+            for resource in a.source_resources
+        },
+    )
 
 
 def _tag_badges(tags: list[str]) -> list[str]:
@@ -596,14 +642,15 @@ def render_root_index(
         The complete file text, newline-terminated.
 
     """
-    title, groups_config, titles = _taxonomy(cfg)
-    description = config.DEFAULT_DESCRIPTION if cfg is None else cfg.description
+    _, groups_config, titles = _taxonomy(cfg)
+    meta = _bundle_metadata(root.path, cfg)
+    title, description = meta["title"], meta["description"]
     articles = root.all_articles()
     body = [f"# {title}", ""]
     body.extend(
         _header_badges(
             len(articles),
-            len(unique_sources(articles)),
+            len(unique_sources(articles, root.path)),
             compiled,
             health_passing=health_passing,
         ),
@@ -626,7 +673,7 @@ def render_root_index(
     body.extend(["---", "", OPERATIONS_SECTION, ""])
 
     text = "\n".join(body).rstrip("\n") + "\n"
-    return fm.dumps(_root_frontmatter(cfg), "\n" + text)
+    return fm.dumps(meta, "\n" + text)
 
 
 def read_compiled(wiki_dir: Path) -> dt.date | None:
@@ -644,8 +691,8 @@ def read_compiled(wiki_dir: Path) -> dt.date | None:
         carries no readable badge.
 
     """
-    index = wiki_dir / INDEX_FILENAME
-    if not index.is_file():
+    index = find_index(wiki_dir)
+    if index is None:
         return None
     match = _COMPILED_BADGE_RE.search(index.read_text(encoding="utf-8"))
     if match is None:
@@ -793,7 +840,7 @@ def _parse_compiled(value: str | None) -> dt.date | None:
 
 
 @app.command()
-def main(
+def main(  # noqa: PLR0913, PLR0917
     wiki_dir: Annotated[
         Path | None,
         typer.Option(exists=True, help="Wiki directory. Defaults to the bundle's."),
@@ -802,6 +849,16 @@ def main(
         bool,
         typer.Option("--check", help="Do not write; fail if any index is stale."),
     ] = False,
+    require_okf: Annotated[
+        str | None,
+        typer.Option(
+            "--require-okf",
+            help=(
+                "Exit 1 unless this okf-kb writes at least this OKF version, "
+                "so a skill or hook can tell an outdated install."
+            ),
+        ),
+    ] = None,
     compiled: Annotated[
         str | None,
         typer.Option(
@@ -836,16 +893,31 @@ def main(
 
     Raises:
         BadParameter: If both ``--compiled`` and ``--stamp-compiled`` are given.
-        Exit: With status 1 under ``--check`` when an index is missing or stale.
+        Exit: With status 1 under ``--check`` when an index is missing or stale,
+            when ``--require-okf`` names a newer version than this build writes,
+            or when asked to write into a bundle older than OKF v0.3.
 
     """
+    if require_okf is not None and not at_least(OKF_VERSION, require_okf):
+        typer.echo(
+            f"this okf-kb writes OKF {OKF_VERSION}, not {require_okf}",
+            err=True,
+        )
+        raise typer.Exit(1)
     if stamp_compiled and compiled is not None:
         msg = "pass either --compiled or --stamp-compiled, not both"
         raise typer.BadParameter(msg)
 
     stamp = dt.date.today() if stamp_compiled else _parse_compiled(compiled)  # noqa: DTZ011
+    wiki = config.resolve_dir(wiki_dir, "wiki")
+    if not check:
+        try:
+            require_current(config.bundle_for_wiki(wiki).config)
+        except config.ConfigError as exc:
+            typer.echo(str(exc), err=True)
+            raise typer.Exit(1) from exc
     rendered = build_indexes(
-        config.resolve_dir(wiki_dir, "wiki"),
+        wiki,
         stamp,
         health_passing=health_passing,
     )

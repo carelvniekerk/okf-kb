@@ -15,7 +15,7 @@ from typing import TYPE_CHECKING, Annotated
 
 import typer
 
-from okf_kb import config, frontmatter
+from okf_kb import article, config, frontmatter
 from okf_kb.graph import canonicalise
 
 if TYPE_CHECKING:
@@ -209,15 +209,13 @@ def main(
 
     """
     try:
-        bundle, rel, text = read_article(
-            path,
-            config.resolve_roots(kb),
-            heading,
-            strip_frontmatter,
-        )
+        bundles = config.resolve_roots(kb)
+        bundle, rel, text = read_article(path, bundles, heading, strip_frontmatter)
     except (config.ConfigError, ReadError) as exc:
         typer.echo(f"error: {exc}", err=True)
         raise typer.Exit(1) from exc
+    for warning in article.legacy_warnings(bundles):
+        typer.echo(warning, err=True)
 
     typer.echo(f"==> {bundle.name}: {rel} <==")
     typer.echo(text.rstrip("\n"))

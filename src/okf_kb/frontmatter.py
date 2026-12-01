@@ -47,7 +47,7 @@ FORCE_QUOTED_KEYS: frozenset[str] = frozenset(
 
 #: Structural files reserved by OKF (§8, §9). They carry no frontmatter and are
 #: not concepts, so every article-level check must skip them.
-RESERVED_FILENAMES: frozenset[str] = frozenset({"INDEX.md", "log.md"})
+RESERVED_FILENAMES: frozenset[str] = frozenset({"index.md", "INDEX.md", "log.md"})
 
 
 class FrontmatterError(ValueError):

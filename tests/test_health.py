@@ -227,7 +227,7 @@ def test_stale_source_files_reads_okf_sources(tmp_path):
         "alpha.md",
         "---\ntype: concept\nsources:\n  - resource: raw/missing.md\n---\n\n# Alpha\n",
     )
-    issues = health.check_stale_source_files(wiki, tmp_path)
+    issues = health.check_stale_source_files(wiki, tmp_path, legacy=True)
     assert len(issues) == 1
     assert "raw/missing.md" in issues[0]
 
@@ -237,7 +237,7 @@ def test_stale_source_files_silent_when_source_exists(tmp_path):
     (tmp_path / "raw" / "alpha.md").write_text("source", encoding="utf-8")
     wiki = tmp_path / "wiki"
     _write(wiki, "alpha.md", VALID_ARTICLE)
-    assert health.check_stale_source_files(wiki, tmp_path) == []
+    assert health.check_stale_source_files(wiki, tmp_path, legacy=True) == []
 
 
 def test_stale_source_files_does_not_depend_on_the_working_directory(
@@ -256,7 +256,7 @@ def test_stale_source_files_does_not_depend_on_the_working_directory(
 
     monkeypatch.chdir(wiki / "nested")
 
-    assert health.check_stale_source_files(wiki, tmp_path) == []
+    assert health.check_stale_source_files(wiki, tmp_path, legacy=True) == []
 
 
 # -- check_source_files_frontmatter ------------------------------------------

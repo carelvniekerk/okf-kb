@@ -370,7 +370,7 @@ class TestMigrateRawDerivation:
             repo,
             raw_name="raw",
         )
-        assert result.frontmatter["author"] == "claude-sonnet-5"
+        assert result.frontmatter["author"] == "claude-code/claude-sonnet-5"
 
     def test_agent_zone_author_is_absent_without_a_trailer(self, repo: Path) -> None:
         """The research brief's commit carries no `Co-Authored-By` trailer."""

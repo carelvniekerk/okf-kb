@@ -35,10 +35,14 @@ from okf_kb import config, frontmatter, links
 from okf_kb.article import (
     FRESH_MALFORMED,
     FRESH_STALE,
+    INDEX_FILENAME,
     TIER_HUMAN,
     TIER_MACHINE,
     TIER_UNVERIFIED,
+    bundle_version,
+    find_index,
     freshness,
+    is_legacy,
     trust_tier,
 )
 from okf_kb.frontmatter import is_article
@@ -200,9 +204,9 @@ def check_subdir_indexes(wiki_dir: Path) -> list[str]:
     for directory in sorted(with_articles):
         if directory == wiki_dir:
             continue
-        if not (directory / "INDEX.md").is_file():
+        if find_index(directory) is None:
             rel = directory.relative_to(wiki_dir)
-            issues.append(f"Missing `INDEX.md` in `{rel}/` (run `kb-index`)")
+            issues.append(f"Missing `{INDEX_FILENAME}` in `{rel}/` (run `kb-index`)")
     return issues
 
 
@@ -289,17 +293,25 @@ def trust_tiers(wiki_dir: Path) -> dict[str, int]:
     return counts
 
 
-def check_stale_source_files(wiki_dir: Path, root: Path) -> list[str]:
-    """Find declared source paths pointing to raw/ files that don't exist.
+def check_stale_source_files(
+    wiki_dir: Path,
+    root: Path,
+    *,
+    legacy: bool,
+) -> list[str]:
+    """Find declared source paths pointing to files that don't exist.
 
-    Declared resources are repo-root-relative (``raw/...``), since ``raw/`` sits
-    outside the wiki bundle. They must be resolved against the bundle root
-    rather than the working directory, or every one of them reads as missing
-    whenever the command is run from anywhere but the root.
+    A resource resolves from its page (OKF §6). In a bundle that predates v0.3 a
+    path that does not resolve that way is also tried from the wiki root and the
+    repository root, which is how v0.2 wrote them. In a v0.3 bundle a resource
+    that contains whitespace is a scope descriptor (§5.1) and is not checked,
+    because a path with a space is percent-encoded.
 
     Args:
         wiki_dir: Path to the wiki directory.
-        root: The bundle root that declared resources are relative to.
+        root: The bundle root, for the legacy lookups.
+        legacy: Whether the bundle declares a version before OKF v0.3. Required,
+            so that a caller cannot get the lenient reading by leaving it out.
 
     Returns:
         One issue string per declared resource that does not exist.
@@ -309,8 +321,16 @@ def check_stale_source_files(wiki_dir: Path, root: Path) -> list[str]:
     for md_file in iter_articles(wiki_dir):
         data = _frontmatter_of(md_file)
         for item in frontmatter.source_resources(data):
-            path = root / item.strip()
-            if not path.exists():
+            if not legacy and any(ch.isspace() for ch in item.strip()):
+                continue
+            path = links.source_path(
+                item.strip(),
+                md_file,
+                wiki_dir,
+                root,
+                legacy=legacy,
+            )
+            if path is not None and not links.exists(path):
                 rel = md_file.relative_to(wiki_dir)
                 issues.append(
                     f"Stale source_files entry in `{rel}`: `{item.strip()}` "
@@ -364,7 +384,7 @@ def check_sources_listed(wiki_dir: Path) -> list[str]:
         section = body[start:]
 
         for resource in frontmatter.source_resources(_frontmatter_of(md_file)):
-            stem = resource.rsplit("/", 1)[-1]
+            stem = unquote(resource.rsplit("/", 1)[-1])
             if stem not in unquote(section):
                 issues.append(
                     f"`{md_file.name}` declares source `{resource}` "
@@ -448,6 +468,7 @@ def main(
     # it was invoked. Falls back to the wiki's parent when the directories were
     # passed explicitly and there is no bundle to discover.
     root = config.find_root() or wiki_dir.parent
+    legacy = is_legacy(bundle_version(config.bundle_for_wiki(wiki_dir).config))
 
     output_dir.mkdir(parents=True, exist_ok=True)
     image_base = raw_dir / "images"
@@ -467,7 +488,11 @@ def main(
         "Articles Missing Sources Section": check_sources_sections(wiki_dir),
         "Stale Source Links": check_stale_sources(wiki_dir),
         "Missing source_files Frontmatter": check_source_files_frontmatter(wiki_dir),
-        "Stale source_files Entries": check_stale_source_files(wiki_dir, root),
+        "Stale source_files Entries": check_stale_source_files(
+            wiki_dir,
+            root,
+            legacy=legacy,
+        ),
         "Sources Declared But Not Linked": check_sources_listed(wiki_dir),
     }
 

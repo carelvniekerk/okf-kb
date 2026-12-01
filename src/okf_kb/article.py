@@ -8,16 +8,20 @@ all three, and none of them has to import another's module for it.
 from __future__ import annotations
 
 import datetime as dt
+import os
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
+from okf_kb import config
 from okf_kb import frontmatter as fm
 
 if TYPE_CHECKING:
+    from collections.abc import Sequence
     from pathlib import Path
 
 #: The generated index filename, and one of the OKF reserved names.
-INDEX_FILENAME = "INDEX.md"
+INDEX_FILENAME = "index.md"
+LEGACY_INDEX_FILENAME = "INDEX.md"
 
 #: Emoji prefixing an article entry when its title carries none of its own.
 DEFAULT_ARTICLE_EMOJI = "📄"
@@ -41,6 +45,158 @@ DEFAULT_STATUS = "stable"
 
 #: The OKF actor prefix that marks a human sign-off (§7).
 _HUMAN_ACTOR_PREFIX = "human:"
+
+
+#: The OKF version this package writes.
+OKF_VERSION = "0.3"
+KB_FORMAT = "2.0"
+
+
+def find_index(directory: Path) -> Path | None:
+    """Find a directory's index file by its exact name.
+
+    ``Path.is_file`` cannot tell ``index.md`` from ``INDEX.md`` on a
+    case-insensitive volume, so the directory listing decides.
+
+    Args:
+        directory: The directory to look in.
+
+    Returns:
+        ``index.md``, else the pre-0.3 ``INDEX.md``, else ``None``.
+
+    """
+    try:
+        # A listing and not Path.iterdir, so that a test can fake the names that
+        # a case-insensitive volume would hide.
+        names = set(os.listdir(directory))  # noqa: PTH208
+    except FileNotFoundError:
+        return None
+    for name in (INDEX_FILENAME, LEGACY_INDEX_FILENAME):
+        if name in names:
+            return directory / name
+    return None
+
+
+def is_index_filename(name: str) -> bool:
+    """Whether a file name is an index file in either spelling.
+
+    Args:
+        name: A file name, without its directory.
+
+    Returns:
+        ``True`` for ``index.md`` and for the pre-0.3 ``INDEX.md``.
+
+    """
+    return name in (INDEX_FILENAME, LEGACY_INDEX_FILENAME)
+
+
+def root_metadata(wiki: Path) -> fm.Frontmatter:
+    """Read the bundle metadata from the root index (OKF §8.1).
+
+    Returns:
+        The root index's frontmatter, empty when it is absent or unreadable.
+
+    """
+    index = find_index(wiki)
+    if index is None:
+        return {}
+    try:
+        return fm.load(index).frontmatter
+    except fm.FrontmatterError:
+        return {}
+
+
+def is_legacy(version: str) -> bool:
+    """Whether a declared version predates OKF v0.3.
+
+    An unreadable version counts as legacy. A newer one does not, because §12
+    tells consumers not to refuse versions they do not know.
+    """
+    try:
+        parts = tuple(int(part) for part in version.split("."))
+    except ValueError:
+        return True
+    return parts < (0, 3)
+
+
+def bundle_version(cfg: config.Config) -> str:
+    """Return the OKF version a bundle is written in.
+
+    The root index decides. A bundle that has none yet takes ``okf.toml``'s
+    value, which defaults to the current version.
+    """
+    if find_index(cfg.wiki) is None:
+        return cfg.okf_version
+    return str(root_metadata(cfg.wiki).get("okf_version") or "0.2")
+
+
+def legacy_warning(cfg: config.Config) -> str | None:
+    """Say, in one line, that a bundle is older than this okf-kb writes.
+
+    Args:
+        cfg: The bundle's configuration.
+
+    Returns:
+        A warning that names ``kb-upgrade``, or ``None`` for a current bundle.
+
+    """
+    version = bundle_version(cfg)
+    if not is_legacy(version):
+        return None
+    return (
+        f"warning: {cfg.root} is an OKF {version} bundle, read as it is. "
+        f"Run `kb-upgrade --dry-run` to move it to {OKF_VERSION}."
+    )
+
+
+def legacy_warnings(bundles: Sequence[config.Bundle]) -> list[str]:
+    """Collect the :func:`legacy_warning` of every legacy bundle in scope.
+
+    Args:
+        bundles: The bundles a read-only command resolved.
+
+    Returns:
+        One line per legacy bundle, in scope order. Empty when none is legacy.
+
+    """
+    return [w for b in bundles if (w := legacy_warning(b.config)) is not None]
+
+
+def at_least(have: str, wanted: str) -> bool:
+    """Whether one dotted version is at least another.
+
+    Args:
+        have: The version in hand.
+        wanted: The version required.
+
+    Returns:
+        ``False`` when either is not dotted integers.
+
+    """
+    try:
+        mine = [int(p) for p in have.split(".")]
+        need = [int(p) for p in wanted.split(".")]
+    except ValueError:
+        return False
+    size = max(len(mine), len(need))
+    pad = [0] * size
+    return (mine + pad)[:size] >= (need + pad)[:size]
+
+
+def require_current(cfg: config.Config) -> None:
+    """Refuse to write into a bundle in an older format.
+
+    Raises:
+        ConfigError: If the bundle predates OKF v0.3.
+
+    """
+    version = bundle_version(cfg)
+    if is_legacy(version):
+        msg = (
+            f"{cfg.root} is an OKF {version} bundle; this okf-kb writes "
+            f"{OKF_VERSION}. Run `kb-upgrade --dry-run`, then `kb-upgrade`."
+        )
+        raise config.ConfigError(msg)
 
 
 def split_emoji(title: str, default: str = DEFAULT_ARTICLE_EMOJI) -> tuple[str, str]:

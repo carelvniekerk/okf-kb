@@ -24,7 +24,7 @@ from mcp.server.mcpserver.exceptions import ToolError
 from mcp.types import ToolAnnotations
 from pydantic import Field
 
-from okf_kb import config, doctor, graph, read
+from okf_kb import article, config, doctor, graph, read
 from okf_kb import search as search_mod
 
 #: Registered name. The plugin's ``.mcp.json`` and the desktop config use it
@@ -149,7 +149,10 @@ def search(  # noqa: PLR0913, PLR0917
         include_deprecated=include_deprecated,
         fields=search_mod.Field.TITLE if titles_only else search_mod.Field.BODY,
     )
-    return {"results": results}
+    found: dict[str, Any] = {"results": results}
+    if warnings := article.legacy_warnings(_bundles(kb)):
+        found["warnings"] = warnings
+    return found
 
 
 @server.tool(title="Follow links and backlinks", annotations=_READ_ONLY)

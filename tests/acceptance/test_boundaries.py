@@ -36,7 +36,7 @@ CONTRACT_NAMES = (
 def test_ac_1_article_module_exposes_the_moved_names():
     article = importlib.import_module("okf_kb.article")
 
-    assert article.INDEX_FILENAME == "INDEX.md"
+    assert article.INDEX_FILENAME == "index.md"
     assert isinstance(article.DEFAULT_ARTICLE_EMOJI, str)
     assert article.split_emoji("Tülu 3: Open Post-Training") == (
         "📄",
