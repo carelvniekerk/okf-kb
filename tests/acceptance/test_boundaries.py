@@ -28,7 +28,8 @@ READ_SIDE = ("graph", "search", "read", "stats", "health", "mcp_server")
 
 CONTRACT_NAMES = (
     "Read-side modules sit above the shared model and config",
-    "The MCP server cannot reach a writing module",
+    "The MCP server cannot reach a bundle-writing module",
+    "The note writer cannot reach a bundle-writing module",
     "Nothing outside okf_kb.video imports it",
     "The conformance rules take text and import no scanner or config",
 )
@@ -132,4 +133,7 @@ def test_ac_4_a_forbidden_import_breaks_the_named_contract(tmp_path):
     output = result.stdout + result.stderr
 
     assert result.returncode != 0
-    assert re.search(r"The MCP server cannot reach a writing module.*BROKEN", output)
+    assert re.search(
+        r"The MCP server cannot reach a bundle-writing module.*BROKEN",
+        output,
+    )

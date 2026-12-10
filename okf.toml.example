@@ -7,6 +7,9 @@
 
 [bundle]
 title = "🧠 Knowledge Base"    # seeds the root index until wiki/index.md holds it
+# What belongs in this bundle. kb-mcp reports it, and the export-note skill
+# picks the bundle for a note by it.
+purpose = ""
 
 # Directory names, relative to the bundle root. Configure these when adopting a
 # folder that already uses different names; omit them otherwise.

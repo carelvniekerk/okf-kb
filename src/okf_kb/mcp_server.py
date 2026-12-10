@@ -1,22 +1,27 @@
-"""``kb-mcp``: the read-only wiki tools as a stdio MCP server.
+"""``kb-mcp``: the wiki tools as a stdio MCP server.
 
-The ``kb-query`` plugin's ``wiki`` skill calls these tools rather than the
-``kb-*`` commands, so the same skill runs in Claude Code and in the Claude
+The ``kb-query`` plugin's skills call these tools rather than the ``kb-*``
+commands, so the ``wiki`` skill runs in Claude Code and in the Claude
 desktop app. Desktop chat runs skills in a cloud sandbox with neither the
 package nor the bundles on disk, and reaches local capabilities only through
 MCP servers it launches itself.
 
-Every tool wraps the function its CLI command calls, so the two cannot drift.
+Every reading tool wraps the function its CLI command calls, so the two cannot
+drift. ``note`` has no command.
 Scope resolves per call through :func:`config.resolve_roots`, from the
 server's working directory: Claude Code starts it in the project, where walk-up
 and ``.okf-kb.toml`` apply, while the desktop app starts it outside any
-project, which leaves only the user config. Nothing here writes, and no tool
-may: a writing tool here would reach bundles the user is not standing in,
-which the ``--kb`` rule forbids for the CLI.
+project, which leaves only the user config.
+
+``note`` is the one tool that writes, and it writes to the outbox in the home
+folder through :mod:`okf_kb.outbox`, never into a bundle. No tool may write
+into a bundle: it would reach bundles the user is not standing in, which the
+``--kb`` rule forbids for the CLI.
 """
 
 from __future__ import annotations
 
+import datetime as dt
 from typing import Annotated, Any
 
 from mcp.server import MCPServer
@@ -24,7 +29,7 @@ from mcp.server.mcpserver.exceptions import ToolError
 from mcp.types import ToolAnnotations
 from pydantic import Field
 
-from okf_kb import article, config, doctor, graph, read
+from okf_kb import article, config, doctor, graph, outbox, read
 from okf_kb import search as search_mod
 
 #: Registered name. The plugin's ``.mcp.json`` and the desktop config use it
@@ -35,7 +40,9 @@ SERVER_NAME = "okf-kb"
 READ_LIMIT = 10
 
 INSTRUCTIONS = f"""\
-Read-only access to the user's Open Knowledge Format knowledge bases (wikis).
+Access to the user's Open Knowledge Format knowledge bases (wikis). Every tool
+reads, except `note`, which saves one finding to an outbox folder and never
+writes into a knowledge base.
 Check them before answering from training data whenever a question may touch
 something the user has written down, researched or discussed.
 
@@ -47,6 +54,12 @@ select, at most {READ_LIMIT} articles. Report paths grouped by bundle and say
 whether coverage is sufficient or where the gaps are. If the wiki has nothing,
 say so; do not fill the gap from training data and present it as the wiki's.
 
+Call `note` only when the user asks to save or export something and has picked
+what to save. Call `bundles` with `kb` set to ["all"] first: each entry's
+`purpose` says what belongs in that knowledge base. Send client or employer
+material only to one whose purpose covers it, and ask when two fit or none does,
+which includes an empty one. Never put a secret or personal data in a note.
+
 Tool errors are written for the user: relay them verbatim, and never compose an
 install or configuration command.
 """
@@ -55,6 +68,13 @@ server = MCPServer(SERVER_NAME, instructions=INSTRUCTIONS)
 
 _READ_ONLY = ToolAnnotations(
     read_only_hint=True,
+    destructive_hint=False,
+    idempotent_hint=True,
+    open_world_hint=False,
+)
+
+_WRITES_OUTBOX = ToolAnnotations(
+    read_only_hint=False,
     destructive_hint=False,
     idempotent_hint=True,
     open_world_hint=False,
@@ -106,8 +126,9 @@ def bundles(kb: Kb = None) -> dict[str, Any]:
     """List the knowledge bases in scope. Call this first, once.
 
     Each entry has `name`, `path`, `source` (`walk-up` means the session is
-    inside that bundle) and `articles`. An empty `bundles` list is not an
-    error: `searched` says where the server looked.
+    inside that bundle), `articles` and `purpose`, which says what belongs in it.
+    An empty `bundles` list is not an error: `searched` says where the server
+    looked.
     """
     try:
         return doctor.scope_report(kb)
@@ -242,6 +263,55 @@ def read_article(
     except read.ReadError as exc:
         raise ToolError(str(exc)) from exc
     return read.render(bundle, rel, text)
+
+
+@server.tool(title="Save a note to the outbox", annotations=_WRITES_OUTBOX)
+def note(  # noqa: PLR0913, PLR0917
+    bundle: Annotated[
+        str,
+        Field(description="Name of the knowledge base the note is for, not a path."),
+    ],
+    title: Annotated[str, Field(description="Short title naming the one fact.")],
+    description: Annotated[
+        str,
+        Field(description="One sentence on what the note holds."),
+    ],
+    body: Annotated[str, Field(description="The fact and its reason, in Markdown.")],
+    author: Annotated[
+        str,
+        Field(description="The writing model, as claude-code/<model id>."),
+    ],
+    source_type: Annotated[
+        outbox.SourceType,
+        Field(description="discussion for a decision, technical for a finding."),
+    ],
+    tags: Annotated[list[str] | None, Field(description="Topic tags.")] = None,
+) -> dict[str, Any]:
+    """Save one finding or decision as a note in the outbox, for a later import.
+
+    Writes to `~/wiki-outbox/<bundle>/` and never into a knowledge base. Call it
+    only for what the user has picked, one fact per call. Take `bundle` from
+    `bundles` with `kb` set to ["all"]. Returns `path`, `origin_id` and
+    `warnings`, and refuses a note that already exists.
+    """
+    entry = outbox.Note(
+        bundle=bundle,
+        title=title,
+        description=description,
+        body=body,
+        author=author,
+        source_type=source_type,
+        tags=tuple(tags or ()),
+    )
+    try:
+        written = outbox.write_note(entry, dt.datetime.now().astimezone().date())
+    except (outbox.OutboxError, config.ConfigError) as exc:
+        raise ToolError(str(exc)) from exc
+    return {
+        "path": str(written.path),
+        "origin_id": written.origin_id,
+        "warnings": list(written.warnings),
+    }
 
 
 def main() -> None:

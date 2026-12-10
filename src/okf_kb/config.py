@@ -25,7 +25,9 @@ discovered root. Nothing downstream should ever do relative-path arithmetic.
 
 Walk-up discovery is right for the tools that write to a bundle, and useless
 for reading one from somewhere else. Read-only commands therefore resolve their
-scope through :func:`resolve_roots`, which also consults two further files:
+scope through :func:`resolve_roots`, which also consults two further files. The
+note writer (:mod:`okf_kb.outbox`) uses it too, to know the bundle names, and
+writes outside every bundle.
 
 * the user config, ``$XDG_CONFIG_HOME/okf-kb/config.toml``, which maps bundle
   names to paths on this machine and may name a ``default``;
@@ -149,6 +151,10 @@ class Config:
     description: str = DEFAULT_DESCRIPTION
     okf_version: str = DEFAULT_OKF_VERSION
     kb_format: str = DEFAULT_KB_FORMAT
+    #: What belongs in this bundle, for whoever has to pick one to write to.
+    #: Unlike ``title`` and ``description`` it seeds nothing: it is read from
+    #: here every time. Empty when ``okf.toml`` says nothing.
+    purpose: str = ""
     groups: tuple[Group, ...] = ()
     #: Display title per wiki subdirectory name, e.g. ``{"tools": "🔧 Tools"}``.
     directory_titles: Mapping[str, str] = field(
@@ -276,6 +282,7 @@ def load_from(root: Path) -> Config:
         description=_string(bundle, "description", DEFAULT_DESCRIPTION, path),
         okf_version=_string(bundle, "okf_version", DEFAULT_OKF_VERSION, path),
         kb_format=_string(bundle, "kb_format", DEFAULT_KB_FORMAT, path),
+        purpose=_string(bundle, "purpose", "", path),
         groups=_groups(raw, path),
         directory_titles=_directory_titles(raw, path),
     )
@@ -436,7 +443,7 @@ def resolve_roots(
     requested: Sequence[str] | None = None,
     start: Path | None = None,
 ) -> tuple[Bundle, ...]:
-    """Decide which bundles a read-only command operates on.
+    """Decide which bundles are in scope, for reading and for naming a note's.
 
     Resolution order: an explicit ``requested`` list (bundle names, paths, or
     :data:`ALL_BUNDLES`), then an enclosing ``okf.toml``, then

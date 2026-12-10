@@ -166,6 +166,7 @@ def test_bundles_lists_every_bundle_in_scope(scope, tmp_path):
             "articles": 2,
             "okf_version": "0.3",
             "needs_upgrade": False,
+            "purpose": "",
         },
         {
             "name": "client",
@@ -175,6 +176,7 @@ def test_bundles_lists_every_bundle_in_scope(scope, tmp_path):
             "articles": 1,
             "okf_version": "0.3",
             "needs_upgrade": False,
+            "purpose": "",
         },
     ]
 

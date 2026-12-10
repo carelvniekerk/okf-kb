@@ -187,7 +187,7 @@ skill is a copy, so re-upload it when `SKILL.md` changes.
 | Plugin | Skills | Needs |
 |---|---|---|
 | `kb` | `init`, `adopt`, `compile`, `health`, `verify` | core install |
-| `kb-query` | `wiki` | core install; read-only; ships the `okf-kb` MCP server |
+| `kb-query` | `wiki`, `export-note` | core install; writes only to the outbox; ships the `okf-kb` MCP server |
 | `kb-ingest` | `ingest`, `transcribe` | `[ingest]` extra |
 | `kb-video` | `video` | `[video]` extra + `ffmpeg` |
 | `kb-capture` | `capture`, `meeting`, `update-brief` | core install + calendar/mail connectors |
@@ -217,7 +217,7 @@ The skills drive these; you can also run them directly.
 | `kb-ingest` | Fetch arXiv papers, convert PDFs (with their figures), Word, PowerPoint, Excel, EPUB and Outlook files to markdown, clip web pages verbatim, convert HTML, localise images |
 | `kb-export` | Marp slide decks, or the whole wiki flattened to one file |
 | `kb-video` | Stage a YouTube video's captions, audio and frames |
-| `kb-mcp` | The read-only wiki tools as a stdio MCP server, for the `wiki` skill and the Claude desktop app |
+| `kb-mcp` | The wiki tools as a stdio MCP server, for the `kb-query` skills and the Claude desktop app: six that read, and `note`, which writes to the outbox |
 | `kb-doctor` | Report which extras are installed, and what to run to add the rest; `--min-version` fails when okf-kb is older than a plugin needs; `kb-doctor bundles` lists the knowledge bases in scope; `kb-doctor paths` prints what the enclosing bundle calls its zones |
 
 Every command finds its bundle by walking up from the working directory looking
@@ -271,7 +271,8 @@ Check what is in scope with `kb-doctor bundles`. A name that points at a
 directory holding no `okf.toml` is an error naming the file that declared it,
 never a silently empty result.
 
-Only reading goes through this. `kb-index`, `kb-health`, `kb-provenance` and
+Only reading goes through this, and `kb-mcp`'s `note`, which writes to the
+outbox and not into a bundle. `kb-index`, `kb-health`, `kb-provenance` and
 the ingest tools still find their bundle by walking up, so nothing can compile
 or reindex a knowledge base you are not standing in.
 
@@ -290,6 +291,25 @@ In the consuming project's `.claude/settings.json`:
     }
 }
 ```
+
+## Exporting notes
+
+`/kb-query:export-note` saves findings and decisions from a session in any
+project, one file per fact, after you pick them from a list. Claude may start it
+itself. It calls the server's `note` tool, which writes to
+`~/wiki-outbox/<bundle>/` and never into a knowledge base. Importing a note into
+`<raw>/notes/` is up to you at the moment.
+
+The model chooses the bundle from the `purpose` in each bundle's `okf.toml`, so
+give every knowledge base one that says what belongs in it:
+
+```toml
+[bundle]
+purpose = "Employer and client work: decisions, incidents and project notes."
+```
+
+A project can fix the choice with a line `Wiki export: <bundle name>` in its
+`CLAUDE.md` or `CLAUDE.local.md`.
 
 ## okf.toml
 

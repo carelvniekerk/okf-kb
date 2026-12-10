@@ -42,7 +42,8 @@ src/okf_kb/            # the Python package — one module per kb-* command
 ├── links.py           # the ONLY markdown link scanner
 ├── graph.py           # kb-graph: the link graph, backlinks, traversal
 ├── read.py            # kb-read: print one article from any bundle in scope
-├── mcp_server.py      # kb-mcp: search, graph and read as MCP tools
+├── mcp_server.py      # kb-mcp: search, graph, read and note as MCP tools
+├── outbox.py          # writes one session note to ~/wiki-outbox/, never into a bundle
 ├── gitmeta.py         # git archaeology, for provenance backfill (used by okf.py)
 ├── extras.py          # optional-dependency handling. See "Extras" below
 ├── doctor.py          # kb-doctor, and kb-doctor bundles
@@ -65,7 +66,7 @@ plugins/               # the Claude Code marketplace — one directory per plugi
 │   ├── hooks/         # guard-human-signoff: asks before any new human: sign-off
 │   ├── references/    # house-style.md, tooling.md: read via ${CLAUDE_PLUGIN_ROOT}
 │   └── skills/init/templates/   # what /kb:init scaffolds INTO a bundle
-├── kb-query/          # wiki (read-only), via the kb-mcp server in .mcp.json
+├── kb-query/          # wiki (reads), export-note (writes to the outbox), via kb-mcp
 │   └── evals/         # claude plugin eval suite: trigger and near-miss cases
 ├── kb-ingest/         # ingest, transcribe            needs [ingest]
 ├── kb-video/          # video                         needs [video] + ffmpeg
@@ -214,8 +215,9 @@ The code follows OKF v0.3 and departs from it in one place.
 **The module layers are checked, not just stated.** `[tool.importlinter]` in
 `pyproject.toml` fixes which modules may import which: a higher layer imports a
 lower one and never the reverse, and modules separated by `|` are independent
-siblings. Adding a module means placing it in a layer. `kb-mcp` may not reach a
-writing module, and nothing outside `okf_kb.video` imports it. Provenance
+siblings. Adding a module means placing it in a layer. Neither `kb-mcp` nor
+`outbox` may reach a module that writes into a bundle, and nothing outside
+`okf_kb.video` imports it. Provenance
 written by `kb-provenance migrate --write` comes from git history only, so a
 source without a model trailer gets no `author` rather than a guessed one.
 
@@ -236,10 +238,12 @@ which can reach a bundle the user is not standing in. Every command that writes
 (`kb-index`, `kb-health`, `kb-provenance`, `kb-ingest`, `kb-video`,
 `kb-export`) keeps walk-up discovery through `config.load()`, so nothing can
 compile, reindex or report into a bundle from outside it. Do not add `--kb` to
-a writing command, and do not add a writing tool to `mcp_server.py`, which
-takes `kb` on every tool.
+a writing command. `kb-mcp` has one writing tool, `note`, which writes to the
+outbox and never into a bundle: it takes a bundle name, no path and no `kb`.
+Do not add another, and do not let it write inside a bundle.
 
-**`kb-mcp` wraps the CLI's functions, never its processes.** Each tool calls
+**`kb-mcp` wraps the CLI's functions, never its processes.** `note` is the
+exception, with no command: it calls `outbox.write_note`. Each reading tool calls
 the payload function its command calls (`graph.neighbours_payload`,
 `read.read_article`, `doctor.scope_report`), so the JSON an agent gets is the
 same on both paths. A new read-only command that the `wiki` skill should use
@@ -311,8 +315,10 @@ the rules most often broken, and per-variant detail moves to `references/`
 subcommands a skill uses, never `Bash(git *)`, which pre-approves `push` and
 `reset --hard`. Commits stage the files the skill wrote, never `git add -A`,
 because a live meeting note stays uncommitted by design. Every skill except
-`/kb-query:wiki` sets `disable-model-invocation: true`, since each writes files
-or commits.
+`/kb-query:wiki` and `/kb-query:export-note` sets
+`disable-model-invocation: true`, since each writes files or commits.
+`export-note` writes only to the outbox, after the user's pick, and leaves
+`note` ungranted.
 
 **A rule that must hold every time goes in a hook or in code, not only in a
 skill.** The `kb` plugin's `hooks/guard-human-signoff.py` returns `ask` on any
