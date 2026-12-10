@@ -32,9 +32,10 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any
 from urllib.parse import quote
 
-from okf_kb import article as article_model
-from okf_kb import config, gitmeta, links
-from okf_kb import frontmatter as fm
+from okf_kb.core import article as article_model
+from okf_kb.core import config, links
+from okf_kb.core import frontmatter as fm
+from okf_kb.maintain import gitmeta
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -514,7 +515,7 @@ def build_sources(
 
     Args:
         frontmatter: The article's current frontmatter. Read via
-            :func:`okf_kb.frontmatter.source_resources`, so both the
+            :func:`okf_kb.core.frontmatter.source_resources`, so both the
             legacy ``source_files`` and an already-migrated ``sources`` work.
         root: Repository root.
         raw_name: Directory name of the raw zone.
@@ -929,7 +930,7 @@ def render_sources_section(sources: list[dict[str, Any]], article: Path) -> str:
     each source contributed, and nest a ``### Bibliography`` subsection of
     published work beneath the heading. Both hold information frontmatter does
     not, so regenerating over them would lose content. ``check_sources_listed``
-    in :mod:`okf_kb.health` enforces agreement instead.
+    in :mod:`okf_kb.maintain.health` enforces agreement instead.
 
     Note this is *provenance* — which files in this knowledge base the article
     was compiled from. It is not a bibliography: several articles additionally

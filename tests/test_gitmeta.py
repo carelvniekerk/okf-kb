@@ -24,7 +24,7 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from okf_kb import gitmeta
+from okf_kb.maintain import gitmeta
 
 if TYPE_CHECKING:
     from collections.abc import Iterator

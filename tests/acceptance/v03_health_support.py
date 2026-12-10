@@ -14,9 +14,8 @@ from __future__ import annotations
 import re
 from typing import TYPE_CHECKING
 
+from okf_kb.maintain import health
 from typer.testing import CliRunner
-
-from okf_kb import health
 
 if TYPE_CHECKING:
     from pathlib import Path

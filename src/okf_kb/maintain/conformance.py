@@ -25,8 +25,9 @@ from dataclasses import dataclass
 from enum import StrEnum
 from typing import TYPE_CHECKING, Any
 
-from okf_kb import article, links, okf
-from okf_kb import frontmatter as fm
+from okf_kb.core import article, links
+from okf_kb.core import frontmatter as fm
+from okf_kb.maintain import okf
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterable

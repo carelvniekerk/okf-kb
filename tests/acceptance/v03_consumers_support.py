@@ -14,7 +14,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from okf_kb import config
+from okf_kb.core import config
 
 if TYPE_CHECKING:
     from pathlib import Path

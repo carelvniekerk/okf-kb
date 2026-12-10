@@ -16,8 +16,9 @@ from pathlib import Path
 
 from typer.testing import CliRunner
 
-from okf_kb import article, config, health, index_gen
-from okf_kb import frontmatter as fm
+from okf_kb.core import article, config
+from okf_kb.core import frontmatter as fm
+from okf_kb.maintain import health, index_gen
 
 runner = CliRunner()
 

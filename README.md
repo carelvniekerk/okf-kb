@@ -350,7 +350,7 @@ lock would only ever describe one machine.
 
 [`CLAUDE.md`](CLAUDE.md) documents the conventions that are not visible from
 the code — how optional dependencies must be imported and reported, why
-`config.py` and `frontmatter.py` are the only places that touch paths and
+`core/config.py` and `core/frontmatter.py` are the only places that touch paths and
 frontmatter, and which of the two files named `CLAUDE.md` you are editing.
 
 ## Licence

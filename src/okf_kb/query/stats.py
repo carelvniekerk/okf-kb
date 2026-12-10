@@ -9,8 +9,8 @@ from typing import Annotated
 
 import typer
 
-from okf_kb import config
-from okf_kb.graph import Graph
+from okf_kb.core import config
+from okf_kb.query.graph import Graph
 
 app = typer.Typer(help="Print statistics about the knowledge base wiki.")
 

@@ -22,9 +22,9 @@ from pathlib import Path
 
 import anyio
 import pytest
+from layout_support import require
 from mcp import Client
-
-from okf_kb import frontmatter
+from okf_kb.core import frontmatter
 
 REPO_ROOT = Path(__file__).parents[2]
 PACKAGE = REPO_ROOT / "src" / "okf_kb"
@@ -85,7 +85,7 @@ def test_ac_15_stale_after_is_not_invented(path):
 
 
 def _descriptions() -> dict[str, str]:
-    from okf_kb import mcp_server  # noqa: PLC0415
+    from okf_kb.server import mcp_server  # noqa: PLC0415
 
     async def go():
         async with Client(mcp_server.server) as client:
@@ -112,6 +112,7 @@ def test_ac_16_the_wiki_skill_mentions_them():
 # -- AC-17 ------------------------------------------------------------------------
 
 GUARDED = {"trust_tier", "freshness"}
+STANDING_OWNER = "core/article.py"
 
 
 def _standing_violations(source: str) -> list[str]:
@@ -123,7 +124,7 @@ def _standing_violations(source: str) -> list[str]:
     module_aliases = {
         alias.asname or alias.name
         for node in ast.walk(tree)
-        if isinstance(node, ast.ImportFrom) and (node.module or "") == "okf_kb"
+        if isinstance(node, ast.ImportFrom) and (node.module or "") == "okf_kb.core"
         for alias in node.names
         if alias.name == "article"
     }
@@ -150,9 +151,9 @@ def _standing_violations(source: str) -> list[str]:
 @pytest.mark.parametrize(
     "source",
     [
-        "from okf_kb.article import trust_tier\n",
-        "from okf_kb import article\nx = article.freshness(fm)\n",
-        "from okf_kb.article import freshness as f\n",
+        "from okf_kb.core.article import trust_tier\n",
+        "from okf_kb.core import article\nx = article.freshness(fm)\n",
+        "from okf_kb.core.article import freshness as f\n",
         "y = trust_tier(fm)\n",
     ],
 )
@@ -167,7 +168,8 @@ def test_ac_17_a_local_named_article_is_not_the_module():
 
 
 def test_ac_17_only_article_reaches_trust_tier_and_freshness():
-    others = [p for p in MODULES if p.name != "article.py"]
+    require(PACKAGE, STANDING_OWNER)
+    others = [p for p in MODULES if p != PACKAGE / STANDING_OWNER]
     assert len(others) > 20
 
     found = {
@@ -180,14 +182,14 @@ def test_ac_17_only_article_reaches_trust_tier_and_freshness():
 
 
 def test_ac_17_article_defines_what_the_others_call():
-    tree = ast.parse((PACKAGE / "article.py").read_text(encoding="utf-8"))
+    tree = ast.parse((PACKAGE / "core/article.py").read_text(encoding="utf-8"))
     defined = {n.name for n in ast.walk(tree) if isinstance(n, ast.FunctionDef)}
 
     assert {"standing", "read_status"} <= defined
 
 
 def test_ac_17_search_reads_status_through_article():
-    tree = ast.parse((PACKAGE / "search.py").read_text(encoding="utf-8"))
+    tree = ast.parse((PACKAGE / "query/search.py").read_text(encoding="utf-8"))
     parse = next(
         n
         for n in ast.walk(tree)
@@ -209,7 +211,8 @@ def test_ac_17_search_reads_status_through_article():
 # -- AC-23 ------------------------------------------------------------------------
 
 KEY_LITERALS = {"superseded_by", "computation", "executor", "attester", "status"}
-OWNERS = {"frontmatter.py", "article.py"}
+OWNERS = {"core/frontmatter.py", "core/article.py"}
+GIT_STATUS_OWNER = "maintain/upgrade.py"
 
 
 def _is_git_argument(node: ast.AST, parents: dict[ast.AST, ast.AST]) -> bool:
@@ -243,7 +246,7 @@ def _key_literals(path: Path, source: str) -> list[tuple[int, str, bool]]:
             n.value,
             # The one allow-list entry: git's own `status` subcommand, which is
             # no frontmatter key.
-            path.name == "upgrade.py" and _is_git_argument(n, parents),
+            path.as_posix().endswith(GIT_STATUS_OWNER) and _is_git_argument(n, parents),
         )
         for n in ast.walk(tree)
         if isinstance(n, ast.Constant)
@@ -269,8 +272,9 @@ def test_ac_23_the_scan_ignores_docstrings_and_catches_the_rest():
 def test_ac_23_key_names_live_in_frontmatter_and_article_only():
     offenders = {}
     allowed = 0
+    require(PACKAGE, *OWNERS, GIT_STATUS_OWNER)
     for path in MODULES:
-        if path.name in OWNERS:
+        if path.relative_to(PACKAGE).as_posix() in OWNERS:
             continue
         for line, value, allow in _key_literals(path, path.read_text(encoding="utf-8")):
             if allow:
@@ -287,7 +291,7 @@ def test_ac_23_key_names_live_in_frontmatter_and_article_only():
 def test_ac_23_search_builds_its_key_from_the_frontmatter_constant():
     assert frontmatter.SUPERSEDED_BY == "superseded_by"
     assert frontmatter.STATUS == "status"
-    tree = ast.parse((PACKAGE / "search.py").read_text(encoding="utf-8"))
+    tree = ast.parse((PACKAGE / "query/search.py").read_text(encoding="utf-8"))
 
     assert any(
         isinstance(n, ast.Attribute)

@@ -22,10 +22,11 @@ from pathlib import Path
 import anyio
 import pytest
 import yaml
+from layout_support import PACKAGE, STRUCTURE, require
 from mcp import Client
 from mcp.types import CallToolResult, TextContent
-
-from okf_kb import config, frontmatter, mcp_server
+from okf_kb.core import config, frontmatter
+from okf_kb.server import mcp_server
 
 REPO = Path(__file__).parents[2]
 PLUGINS = REPO / "plugins"
@@ -252,7 +253,7 @@ def test_ac_6_a_note_filed_in_a_subfolder_is_refused_naming_it(scope):
 
 @pytest.mark.usefixtures("scope")
 def test_ac_7_a_taken_name_gets_a_suffix():
-    rawnote = importlib.import_module("okf_kb.rawnote")
+    rawnote = importlib.import_module("okf_kb.server.rawnote")
 
     def write(body: str):
         note = rawnote.Note(
@@ -495,27 +496,40 @@ def test_ac_23_compile_lists_untracked_notes_one_by_one():
     assert all("--untracked-files=all" in line for line in commands)
 
 
-def test_ac_24_the_note_writer_imports_only_config_and_frontmatter():
-    source = REPO / "src" / "okf_kb" / "rawnote.py"
-    imported: set[str] = set()
+ALLOWED_IMPORTS = {"core.config", "core.frontmatter"}
 
-    for node in ast.walk(ast.parse(source.read_text(encoding="utf-8"))):
+
+def _okf_imports(source: str) -> set[str]:
+    """Return what a module of ``okf_kb/server/`` imports from okf_kb."""
+    packages = {"okf_kb", *(f"okf_kb.{name}" for name in STRUCTURE)}
+    imported: set[str] = set()
+    for node in ast.walk(ast.parse(source)):
         if isinstance(node, ast.Import):
             names = [alias.name for alias in node.names]
         elif isinstance(node, ast.ImportFrom):
-            module = ".".join(["okf_kb"] * bool(node.level) + [node.module or ""])
-            module = module.rstrip(".")
+            base = ["okf_kb", "server"][: 3 - node.level] if node.level else []
+            module = ".".join([*base, *filter(None, [node.module])])
             names = (
-                [f"okf_kb.{alias.name}" for alias in node.names]
-                if module == "okf_kb"
+                [f"{module}.{alias.name}" for alias in node.names]
+                if module in packages
                 else [module]
             )
         else:
             continue
-        imported |= {n.split(".")[1] for n in names if n.startswith("okf_kb.")}
+        imported |= {
+            n.removeprefix("okf_kb.") for n in names if n.startswith("okf_kb.")
+        }
+    return imported
+
+
+def test_ac_24_the_note_writer_imports_only_config_and_frontmatter():
+    require(PACKAGE, *(f"{name.replace('.', '/')}.py" for name in ALLOWED_IMPORTS))
+    source = PACKAGE / "server" / "rawnote.py"
+
+    imported = _okf_imports(source.read_text(encoding="utf-8"))
 
     assert imported
-    assert imported <= {"config", "frontmatter"}
+    assert imported <= ALLOWED_IMPORTS
 
 
 def test_ac_25_no_skill_stages_the_whole_raw_zone():

@@ -34,8 +34,8 @@ from typing import TYPE_CHECKING, Annotated, Any
 
 import typer
 
-from okf_kb import config, frontmatter, links
-from okf_kb.article import (
+from okf_kb.core import config, frontmatter, links
+from okf_kb.core.article import (
     INDEX_FILENAME,
     Article,
     bundle_version,
@@ -43,7 +43,7 @@ from okf_kb.article import (
     is_index_filename,
     is_legacy,
 )
-from okf_kb.frontmatter import is_article
+from okf_kb.core.frontmatter import is_article
 
 if TYPE_CHECKING:
     from collections.abc import Iterable, Sequence

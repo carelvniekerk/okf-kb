@@ -10,13 +10,13 @@ Checks that can be performed without LLM judgment:
 - OKF §11 conformance (parseable frontmatter carrying a ``type``)
 - Article-bearing directories missing their generated index file
 
-Frontmatter is read exclusively through :mod:`okf_kb.frontmatter`, so
+Frontmatter is read exclusively through :mod:`okf_kb.core.frontmatter`, so
 every check transparently accepts both the legacy ``source_files`` list and the
 OKF ``sources`` list-of-mappings shape.
 
 Writes a timestamped report to output/health-<YYYY-MM-DD-HHMM>.md. The report
 groups every finding by level: errors, warnings and info. The OKF conformance
-rules live in :mod:`okf_kb.conformance`, and the checks here keep reporting as
+rules live in :mod:`okf_kb.maintain.conformance`, and the checks here keep reporting as
 errors. Only an error makes the command exit non-zero (suitable for a git hook).
 """
 
@@ -33,8 +33,8 @@ from urllib.parse import unquote
 
 import typer
 
-from okf_kb import config, conformance, frontmatter, links
-from okf_kb.article import (
+from okf_kb.core import config, frontmatter, links
+from okf_kb.core.article import (
     INDEX_FILENAME,
     TIER_HUMAN,
     TIER_MACHINE,
@@ -44,7 +44,8 @@ from okf_kb.article import (
     is_legacy,
     standing,
 )
-from okf_kb.graph import Graph
+from okf_kb.maintain import conformance
+from okf_kb.query.graph import Graph
 
 app = typer.Typer(help="Run automated health checks on the knowledge base wiki.")
 
@@ -60,7 +61,7 @@ def iter_articles(wiki_dir: Path) -> list[Path]:
 
     Returns:
         Sorted paths of every article, by the one rule in
-        :func:`okf_kb.frontmatter.iter_articles`.
+        :func:`okf_kb.core.frontmatter.iter_articles`.
 
     """
     return list(frontmatter.iter_articles(wiki_dir))

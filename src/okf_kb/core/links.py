@@ -16,10 +16,10 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 from urllib.parse import unquote
 
-from okf_kb import frontmatter as fm
+from okf_kb.core import frontmatter as fm
 
 if TYPE_CHECKING:
-    from okf_kb.frontmatter import Frontmatter
+    from okf_kb.core.frontmatter import Frontmatter
 
 #: Matches ``[label](target)``, with the target in group 2. A trailing anchor and
 #: an optional title are matched and dropped. A pure-anchor link such as

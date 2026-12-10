@@ -12,7 +12,8 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from okf_kb import conformance, frontmatter, health
+from okf_kb.core import frontmatter
+from okf_kb.maintain import conformance, health
 
 VALID_ARTICLE = """\
 ---

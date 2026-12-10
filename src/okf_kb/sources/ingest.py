@@ -27,7 +27,8 @@ from urllib.parse import urljoin
 
 import typer
 
-from okf_kb import article, config, extras, frontmatter, okf
+from okf_kb.core import article, config, extras, frontmatter
+from okf_kb.maintain import okf
 
 if TYPE_CHECKING:
     from collections.abc import Callable

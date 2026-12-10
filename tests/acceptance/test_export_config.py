@@ -9,9 +9,9 @@ a stray usage message about a missing `wiki` directory.
 
 from __future__ import annotations
 
+from okf_kb.core import config
+from okf_kb.maintain import export
 from typer.testing import CliRunner
-
-from okf_kb import config, export
 
 runner = CliRunner()
 

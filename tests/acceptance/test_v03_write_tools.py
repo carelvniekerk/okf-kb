@@ -20,28 +20,15 @@ from unittest import mock
 import anyio
 import pytest
 from conftest import OPUS, GitBundle, legacy_article, needs_git, source_file
+from layout_support import require
 from mcp import Client
 from mcp.types import TextContent
+from okf_kb.core import article, config, extras, frontmatter
+from okf_kb.maintain import export, health, index_gen, okf, provenance
+from okf_kb.query import doctor, graph, read, search, stats
+from okf_kb.server import mcp_server
 from typer.testing import CliRunner
 from v03_write_support import legacy_bundle, snapshot, v03_bundle
-
-from okf_kb import (
-    article,
-    config,
-    doctor,
-    export,
-    extras,
-    frontmatter,
-    graph,
-    health,
-    index_gen,
-    mcp_server,
-    okf,
-    provenance,
-    read,
-    search,
-    stats,
-)
 
 runner = CliRunner()
 
@@ -71,10 +58,14 @@ def test_ac_24_the_root_index_keeps_the_title_it_holds(bundle):
     assert "# Held KB" in text
 
 
-def _config_seed_readers() -> list[str]:
+SEED_OWNERS = {"maintain/index_gen.py", "core/config.py"}
+
+
+def _config_seed_readers(root: Path = SRC) -> list[str]:
     found = []
-    for path in sorted(SRC.rglob("*.py")):
-        if path.name in {"index_gen.py", "config.py"}:
+    for path in sorted(root.rglob("*.py")):
+        rel = path.relative_to(root).as_posix()
+        if rel in SEED_OWNERS:
             continue
         tree = ast.parse(path.read_text(encoding="utf-8"))
         for node in ast.walk(tree):
@@ -90,11 +81,13 @@ def _config_seed_readers() -> list[str]:
                 "config",
             }
             if via_name or via_attr:
-                found.append(f"{path.name}:{node.lineno}")
+                found.append(f"{rel}:{node.lineno}")
     return found
 
 
 def test_ac_24_only_index_gen_reads_the_config_seeds():
+    require(SRC, *SEED_OWNERS)
+
     assert _config_seed_readers() == []
 
 

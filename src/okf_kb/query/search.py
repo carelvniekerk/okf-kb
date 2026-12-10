@@ -19,9 +19,9 @@ from typing import TYPE_CHECKING, Annotated, Any
 
 import typer
 
-from okf_kb import article, config, frontmatter, links
-from okf_kb.article import CURRENT_STATUSES, split_emoji
-from okf_kb.frontmatter import iter_articles
+from okf_kb.core import article, config, frontmatter, links
+from okf_kb.core.article import CURRENT_STATUSES, split_emoji
+from okf_kb.core.frontmatter import iter_articles
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
@@ -81,7 +81,7 @@ def parse_frontmatter(text: str) -> dict:
     Returns:
         A mapping with ``tags`` (list of strings), ``type``, ``date_added``,
         ``sources`` (a count, see :func:`source_count`), ``status`` (the raw
-        value, see :func:`okf_kb.article.read_status`), ``tier`` and
+        value, see :func:`okf_kb.core.article.read_status`), ``tier`` and
         ``freshness``, and the parsed ``frontmatter`` itself. A document with no
         parsable frontmatter yields empty/``None`` values and a source count of
         ``0``.

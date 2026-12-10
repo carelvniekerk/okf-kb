@@ -23,8 +23,8 @@ from typing import TYPE_CHECKING, Annotated, Any
 
 import typer
 
-from okf_kb import article, config, extras
-from okf_kb.frontmatter import iter_articles
+from okf_kb.core import article, config, extras
+from okf_kb.core.frontmatter import iter_articles
 
 if TYPE_CHECKING:
     from pathlib import Path

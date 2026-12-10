@@ -14,13 +14,13 @@ import subprocess
 from dataclasses import asdict
 from typing import TYPE_CHECKING
 
-from okf_kb import extras
-from okf_kb.video.transcribe import (
+from okf_kb.core import extras
+from okf_kb.sources.video.transcribe import (
     transcribe_with_captions,
     transcribe_with_whisper_audio,
     write_transcript,
 )
-from okf_kb.video.youtube import (
+from okf_kb.sources.video.youtube import (
     VideoMetadata,
     download_audio,
     download_video,

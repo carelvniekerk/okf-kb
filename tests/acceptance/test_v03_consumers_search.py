@@ -21,6 +21,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+from okf_kb.query import search
 from typer.testing import CliRunner
 from v03_consumers_support import (
     QUERY,
@@ -31,8 +32,6 @@ from v03_consumers_support import (
     rels,
     write,
 )
-
-from okf_kb import search
 
 runner = CliRunner()
 

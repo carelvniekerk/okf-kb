@@ -19,8 +19,9 @@ from typing import TYPE_CHECKING, Annotated
 
 import typer
 
-from okf_kb import article, config, index_gen, links, logbook, okf
-from okf_kb import frontmatter as fm
+from okf_kb.core import article, config, links
+from okf_kb.core import frontmatter as fm
+from okf_kb.maintain import index_gen, logbook, okf
 
 if TYPE_CHECKING:
     from collections.abc import Callable

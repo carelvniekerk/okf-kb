@@ -1,8 +1,8 @@
 """Acceptance tests of docs/design/okf-v0.3-health.md for the conformance rules.
 
 AC-5, AC-7, AC-9 to AC-14, AC-21, AC-26 and AC-29. Each calls a rule entry point
-of ``okf_kb.conformance`` with text, so no file needs to exist. Levels are those
-of a 0.3 bundle unless a test says otherwise.
+of ``okf_kb.maintain.conformance`` with text, so no file needs to exist. Levels are
+those of a 0.3 bundle unless a test says otherwise.
 """
 
 # ruff: noqa: ANN202, S101, D100, D101, D102, D103, ANN001, ANN201, PLR2004, SLF001, INP001, RUF100
@@ -13,16 +13,15 @@ import importlib
 from pathlib import Path
 
 import pytest
-
-from okf_kb import article
-from okf_kb import frontmatter as fm
+from okf_kb.core import article
+from okf_kb.core import frontmatter as fm
 
 WIKI = Path("/kb/wiki")
 PAGE = WIKI / "a.md"
 
 
 def _conf():
-    return importlib.import_module("okf_kb.conformance")
+    return importlib.import_module("okf_kb.maintain.conformance")
 
 
 def _page(block: str, body: str = "Text.") -> str:

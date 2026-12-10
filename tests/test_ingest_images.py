@@ -12,7 +12,7 @@ from __future__ import annotations
 
 import re
 
-from okf_kb import ingest
+from okf_kb.sources import ingest
 
 NAMESPACE = "0123abcd"
 

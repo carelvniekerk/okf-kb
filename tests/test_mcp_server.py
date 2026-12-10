@@ -22,7 +22,8 @@ import yaml
 from mcp import Client
 from mcp.types import CallToolResult, TextContent, Tool
 
-from okf_kb import config, mcp_server
+from okf_kb.core import config
+from okf_kb.server import mcp_server
 
 SKILL = (
     Path(__file__).parents[1] / "plugins" / "kb-query" / "skills" / "wiki" / "SKILL.md"

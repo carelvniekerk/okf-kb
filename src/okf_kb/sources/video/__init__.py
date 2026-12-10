@@ -2,4 +2,4 @@
 
 __all__ = ["main"]
 
-from okf_kb.video.cli import main
+from okf_kb.sources.video.cli import main

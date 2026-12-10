@@ -18,13 +18,14 @@ import json
 import re
 
 import pytest
+from okf_kb.core import article, frontmatter
+from okf_kb.maintain import index_gen
+from okf_kb.query import graph, search
 from typer.testing import CliRunner
 from v03_consumers_support import FUTURE, PAST, page, write
 from v03_health_support import article as health_article
 from v03_health_support import bundle as health_bundle
 from v03_health_support import codes, groups, run_health
-
-from okf_kb import article, frontmatter, graph, index_gen, search
 
 runner = CliRunner()
 

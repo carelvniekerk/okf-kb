@@ -1,4 +1,4 @@
-"""Tests for ``okf_kb.rawnote``, beyond the acceptance criteria.
+"""Tests for ``okf_kb.server.rawnote``, beyond the acceptance criteria.
 
 The note writer turns a title it does not control into a file name inside a
 bundle. These pin down what the title is reduced to, what counts as the same
@@ -15,7 +15,8 @@ from typing import IO, TYPE_CHECKING
 
 import pytest
 
-from okf_kb import config, rawnote
+from okf_kb.core import config
+from okf_kb.server import rawnote
 
 if TYPE_CHECKING:
     from pathlib import Path

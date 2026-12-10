@@ -8,8 +8,8 @@ import datetime as dt
 
 import pytest
 
-from okf_kb import article
-from okf_kb import frontmatter as fm
+from okf_kb.core import article
+from okf_kb.core import frontmatter as fm
 
 NOW = dt.datetime(2026, 11, 28, 12, 0, tzinfo=dt.UTC)
 

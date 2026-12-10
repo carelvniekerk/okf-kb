@@ -16,9 +16,9 @@ import re
 from pathlib import Path
 
 from conftest import OPUS, GitBundle, legacy_article, needs_git, source_file
+from okf_kb.core import config, frontmatter
+from okf_kb.maintain import gitmeta, okf, provenance
 from typer.testing import CliRunner
-
-from okf_kb import config, frontmatter, gitmeta, okf, provenance
 
 runner = CliRunner()
 

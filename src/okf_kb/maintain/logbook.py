@@ -11,7 +11,7 @@ from typing import TYPE_CHECKING, Annotated
 
 import typer
 
-from okf_kb import article, config
+from okf_kb.core import article, config
 
 if TYPE_CHECKING:
     from pathlib import Path

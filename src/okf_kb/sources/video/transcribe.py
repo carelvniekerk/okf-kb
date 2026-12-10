@@ -10,8 +10,8 @@ import re
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Generator
 
-from okf_kb import extras
-from okf_kb.video.youtube import (
+from okf_kb.core import extras
+from okf_kb.sources.video.youtube import (
     download_subtitles,
     seconds_to_hms,
 )

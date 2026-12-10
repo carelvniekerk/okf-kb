@@ -18,7 +18,8 @@ from typing import TYPE_CHECKING
 import pytest
 from typer.testing import CliRunner
 
-from okf_kb import article, config, doctor, extras
+from okf_kb.core import article, config, extras
+from okf_kb.query import doctor
 
 if TYPE_CHECKING:
     from pathlib import Path

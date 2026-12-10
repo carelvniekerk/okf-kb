@@ -33,33 +33,39 @@ first into the second with provenance tracked per source.
 ## Layout
 
 ```text
-src/okf_kb/            # the Python package — one module per kb-* command
-├── config.py          # bundle discovery + okf.toml. Everything goes through here
-├── frontmatter.py     # the ONLY place YAML frontmatter is read or written
-├── okf.py             # OKF v0.3 schema construction, actor ids and the line-by-line frontmatter edits
-├── logbook.py         # kb-log add: the OKF dated log form, and the conversion of the old one
-├── upgrade.py         # kb-upgrade: move a bundle from OKF 0.2 to 0.3, all or nothing
-├── article.py         # the Article model, the bundle version and the index file names, below index_gen, graph and search
-├── links.py           # the ONLY markdown link scanner
-├── graph.py           # kb-graph: the link graph, backlinks, traversal
-├── read.py            # kb-read: print one article from any bundle in scope
-├── mcp_server.py      # kb-mcp: search, graph, read and note as MCP tools
-├── rawnote.py         # adds one session note to a bundle's <raw>/notes/, for kb-mcp
-├── gitmeta.py         # git archaeology, for provenance backfill (used by okf.py)
-├── extras.py          # optional-dependency handling. See "Extras" below
-├── doctor.py          # kb-doctor, and kb-doctor bundles
-├── index_gen.py       # kb-index
-├── health.py          # kb-health
-├── search.py          # kb-search
-├── stats.py           # kb-stats
-├── provenance.py      # kb-provenance
-├── export.py          # kb-export
-├── ingest.py          # kb-ingest        [ingest] extra
-└── video/             # kb-video         [video] extra
-    ├── cli.py         #   argparse entry point
-    ├── pipeline.py    #   per-command handlers
-    ├── youtube.py     #   yt-dlp wrappers
-    └── transcribe.py  #   captions, and MLX Whisper fallback
+src/okf_kb/            # the Python package, grouped by what a module does to a bundle
+├── core/              # what every other package builds on
+│   ├── config.py      #   bundle discovery + okf.toml. Everything goes through here
+│   ├── frontmatter.py #   the ONLY place YAML frontmatter is read or written
+│   ├── article.py     #   the Article model, the bundle version and the index file names
+│   ├── links.py       #   the ONLY markdown link scanner
+│   └── extras.py      #   optional-dependency handling. See "Extras" below
+├── query/             # answers questions without writing into a bundle
+│   ├── graph.py       #   kb-graph: the link graph, backlinks, traversal
+│   ├── search.py      #   kb-search
+│   ├── read.py        #   kb-read: print one article from any bundle in scope
+│   ├── stats.py       #   kb-stats
+│   └── doctor.py      #   kb-doctor, and kb-doctor bundles
+├── maintain/          # builds, checks and changes a bundle
+│   ├── okf.py         #   OKF v0.3 schema construction, actor ids, frontmatter line edits
+│   ├── logbook.py     #   kb-log add, and the conversion of the old log form
+│   ├── gitmeta.py     #   git archaeology, for provenance backfill (used by okf.py)
+│   ├── index_gen.py   #   kb-index
+│   ├── provenance.py  #   kb-provenance
+│   ├── export.py      #   kb-export
+│   ├── conformance.py #   the OKF v0.3 rules, on text
+│   ├── health.py      #   kb-health
+│   └── upgrade.py     #   kb-upgrade: move a bundle from OKF 0.2 to 0.3, all or nothing
+├── sources/           # brings outside material into the raw zone
+│   ├── ingest.py      #   kb-ingest        [ingest] extra
+│   └── video/         #   kb-video         [video] extra
+│       ├── cli.py         #   argparse entry point
+│       ├── pipeline.py    #   per-command handlers
+│       ├── youtube.py     #   yt-dlp wrappers
+│       └── transcribe.py  #   captions, and MLX Whisper fallback
+└── server/            # kb-mcp
+    ├── mcp_server.py  #   search, graph, read and note as MCP tools
+    └── rawnote.py     #   adds one session note to a bundle's <raw>/notes/
 
 plugins/               # the Claude Code marketplace — one directory per plugin
 ├── kb/                # init, adopt, compile, health, verify
@@ -214,22 +220,24 @@ The code follows OKF v0.3 and departs from it in one place.
 ## Package conventions
 
 **The module layers are checked, not just stated.** `[tool.importlinter]` in
-`pyproject.toml` fixes which modules may import which: a higher layer imports a
-lower one and never the reverse, and modules separated by `|` are independent
-siblings. Adding a module means placing it in a layer. Neither `kb-mcp` nor
-`rawnote` may reach any other module that writes into a bundle, and nothing outside
-`okf_kb.video` imports it. Provenance
+`pyproject.toml` fixes which modules may import which. The packages depend
+downwards, `server` > `sources` > `maintain` > `query` > `core`, and each has its
+own layers inside, where modules separated by `|` are independent siblings. A new
+module goes into one of the five packages and into a layer there, or the lint
+fails. A module that writes into a bundle goes into `maintain` or `sources`,
+which `server` may not import, so `kb-mcp` writes through `server/rawnote.py`
+only. Nothing outside `okf_kb.sources.video` imports it. Provenance
 written by `kb-provenance migrate --write` comes from git history only, so a
 source without a model trailer gets no `author` rather than a guessed one.
 
-**`config.py` owns every path.** Tools find their bundle by walking up from the
+**`core/config.py` owns every path.** Tools find their bundle by walking up from the
 working directory for `okf.toml`, the way `git` finds `.git` — that is what
 lets a command run from anywhere inside a bundle rather than only from its
 root. Paths from `config.load()` are absolute. **Never do relative-path
 arithmetic downstream, and never hardcode `wiki/` or `raw/`**: a bundle that
 calls its zones `notes/` and `articles/` keeps calling them that.
 
-**`frontmatter.py` owns every read and write of YAML frontmatter.** Do not
+**`core/frontmatter.py` owns every read and write of YAML frontmatter.** Do not
 hand-roll a regex. The regex parsers it replaced could not represent nested
 structures, which OKF v0.3 requires.
 
@@ -262,10 +270,10 @@ there, through the helpers it calls, and nowhere else. `load()` and
 project file is not called `okf.toml` for the same reason: that name marks a
 directory as a knowledge base to every writing tool.
 
-**`links.py` owns every markdown link parse.** `targets()` keeps any internal
+**`core/links.py` owns every markdown link parse.** `targets()` keeps any internal
 target, which the broken-link check needs; `internal_targets()` keeps only
 `.md` targets, which link counts and the graph need. The image and
-`## Sources` checks in `health.py` keep their own narrower patterns; anything
+`## Sources` checks in `maintain/health.py` keep their own narrower patterns; anything
 new that follows links between articles goes through `links.py`.
 
 **Configuration is a config change, not a code change.** Adding a wiki section
@@ -289,10 +297,10 @@ Markitdown runs with plugins off and no `llm_client` or Document Intelligence
 endpoint, so nothing leaves the machine. Do not add one.
 
 **CLI style:** typer for everything except `kb-video`, which predates the rest
-and uses argparse. Boolean flags carry `# noqa: FBT002` — see `search.py`. A
+and uses argparse. Boolean flags carry `# noqa: FBT002` — see `query/search.py`. A
 typer app that can raise `MissingExtraError` needs a `main()` wrapper that
 catches it, or typer prints a traceback over the useful message; that is why
-`kb-ingest`'s entry point is `okf_kb.ingest:main`, not `:app`.
+`kb-ingest`'s entry point is `okf_kb.sources.ingest:main`, not `:app`.
 
 ## Skill conventions
 

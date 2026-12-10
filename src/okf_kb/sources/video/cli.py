@@ -15,8 +15,8 @@ import argparse
 import sys
 from pathlib import Path
 
-from okf_kb.extras import MissingBinaryError, MissingExtraError
-from okf_kb.video.pipeline import (
+from okf_kb.core.extras import MissingBinaryError, MissingExtraError
+from okf_kb.sources.video.pipeline import (
     IngestionError,
     cmd_cleanup,
     cmd_fetch,

@@ -3,7 +3,7 @@
 Maps raw source files to wiki articles and vice versa, detects affected
 articles when sources are deleted, and provides heuristic source classification.
 
-Frontmatter is read through :mod:`okf_kb.frontmatter`, so declared
+Frontmatter is read through :mod:`okf_kb.core.frontmatter`, so declared
 sources are picked up from both the legacy ``source_files`` list and the OKF
 ``sources`` list-of-mappings shape.
 """
@@ -20,9 +20,10 @@ import typer
 from rich.console import Console
 from rich.table import Table
 
-from okf_kb import config, frontmatter, links, okf
-from okf_kb.article import require_current
-from okf_kb.frontmatter import iter_articles
+from okf_kb.core import config, frontmatter, links
+from okf_kb.core.article import require_current
+from okf_kb.core.frontmatter import iter_articles
+from okf_kb.maintain import okf
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -620,8 +621,8 @@ def migrate(
     as a starting point.
 
     Without ``--write`` no file changes. With it, each article whose frontmatter
-    is not yet in the OKF shape is migrated by :func:`okf_kb.okf.migrate`, which
-    derives ``sources`` and ``generated`` from git history and leaves out
+    is not yet in the OKF shape is migrated by :func:`okf_kb.maintain.okf.migrate`,
+    which derives ``sources`` and ``generated`` from git history and leaves out
     whatever history cannot support. The body and any ``verified`` record stay
     as they are. The command must run inside a bundle, because the zone names
     come from its configuration.

@@ -19,7 +19,7 @@ from pathlib import Path
 import pytest
 import yaml
 
-from okf_kb import extras
+from okf_kb.core import extras
 
 PLUGINS = Path(__file__).parents[1] / "plugins"
 SKILLS = sorted(PLUGINS.glob("*/skills/*/SKILL.md"))

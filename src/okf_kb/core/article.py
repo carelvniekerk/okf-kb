@@ -12,8 +12,8 @@ import os
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
-from okf_kb import config
-from okf_kb import frontmatter as fm
+from okf_kb.core import config
+from okf_kb.core import frontmatter as fm
 
 if TYPE_CHECKING:
     from collections.abc import Sequence

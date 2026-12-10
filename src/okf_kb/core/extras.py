@@ -301,5 +301,5 @@ def _is_source_checkout() -> bool:
         root holds the ``pyproject.toml`` that declares these extras.
 
     """
-    src_root = Path(__file__).resolve().parent.parent
+    src_root = Path(__file__).resolve().parents[2]
     return src_root.name == "src" and (src_root.parent / "pyproject.toml").is_file()

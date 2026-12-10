@@ -13,7 +13,7 @@ server's working directory: Claude Code starts it in the project, where walk-up
 and ``.okf-kb.toml`` apply, while the desktop app starts it outside any
 project, which leaves only the user config.
 
-``note`` is the one tool that writes. Through :mod:`okf_kb.rawnote` it adds one
+``note`` is the one tool that writes. Through :mod:`okf_kb.server.rawnote` it adds one
 file to the ``<raw>/notes/`` of a bundle that the user config names and that opts
 in. No tool may change a file in a bundle or write into a wiki.
 """
@@ -28,8 +28,10 @@ from mcp.server.mcpserver.exceptions import ToolError
 from mcp.types import ToolAnnotations
 from pydantic import Field
 
-from okf_kb import article, config, doctor, graph, rawnote, read
-from okf_kb import search as search_mod
+from okf_kb.core import article, config
+from okf_kb.query import doctor, graph, read
+from okf_kb.query import search as search_mod
+from okf_kb.server import rawnote
 
 #: Registered name. The plugin's ``.mcp.json`` and the desktop config use it
 #: too, and Claude Code derives the tool names in ``SKILL.md`` from it.

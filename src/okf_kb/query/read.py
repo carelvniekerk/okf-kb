@@ -15,8 +15,8 @@ from typing import TYPE_CHECKING, Annotated
 
 import typer
 
-from okf_kb import article, config, frontmatter
-from okf_kb.graph import canonicalise
+from okf_kb.core import article, config, frontmatter
+from okf_kb.query.graph import canonicalise
 
 if TYPE_CHECKING:
     from collections.abc import Sequence

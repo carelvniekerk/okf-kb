@@ -34,9 +34,9 @@ from typing import TYPE_CHECKING, Annotated
 
 import typer
 
-from okf_kb import config, links
-from okf_kb import frontmatter as fm
-from okf_kb.article import (
+from okf_kb.core import config, links
+from okf_kb.core import frontmatter as fm
+from okf_kb.core.article import (
     DEFAULT_STATUS,
     INDEX_FILENAME,
     KB_FORMAT,
@@ -312,7 +312,7 @@ def _bundle_metadata(wiki: Path, cfg: config.Config | None) -> fm.Frontmatter:
 def seed_metadata(cfg: config.Config) -> dict[str, str]:
     """Return the title and description that ``okf.toml`` seeds a root index with.
 
-    This is the one place outside :mod:`okf_kb.config` that reads those fields,
+    This is the one place outside :mod:`okf_kb.core.config` that reads those fields,
     so ``kb-upgrade`` asks here instead of reading them itself.
 
     Args:

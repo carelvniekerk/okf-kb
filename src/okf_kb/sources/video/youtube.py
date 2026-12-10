@@ -6,7 +6,7 @@ from dataclasses import dataclass, field
 from datetime import datetime
 from typing import TYPE_CHECKING
 
-from okf_kb import extras
+from okf_kb.core import extras
 
 if TYPE_CHECKING:
     from pathlib import Path

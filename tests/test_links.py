@@ -13,7 +13,7 @@ from __future__ import annotations
 
 import pytest
 
-from okf_kb import links
+from okf_kb.core import links
 
 
 def test_anchor_is_stripped_from_the_target():

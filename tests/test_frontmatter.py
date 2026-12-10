@@ -14,7 +14,7 @@ import datetime as dt
 
 import pytest
 
-from okf_kb import frontmatter as fm
+from okf_kb.core import frontmatter as fm
 
 SIMPLE = """\
 ---

@@ -5,8 +5,8 @@ from typing import Annotated
 
 import typer
 
-from okf_kb import config, frontmatter
-from okf_kb.article import find_index
+from okf_kb.core import config, frontmatter
+from okf_kb.core.article import find_index
 
 app = typer.Typer(help="Export tools for the knowledge base.")
 

@@ -18,6 +18,9 @@ from unittest import mock
 
 import pytest
 from conftest import GitBundle, needs_git
+from okf_kb.core import article, config, frontmatter
+from okf_kb.maintain import index_gen, provenance
+from okf_kb.sources import ingest
 from typer.testing import CliRunner
 from v03_write_support import (
     OLD_LOG,
@@ -27,8 +30,6 @@ from v03_write_support import (
     snapshot,
     v03_bundle,
 )
-
-from okf_kb import article, config, frontmatter, index_gen, ingest, provenance
 
 runner = CliRunner()
 
@@ -62,7 +63,7 @@ def _invocations(bundle: GitBundle) -> dict:
     return {
         "kb-index": lambda: runner.invoke(index_gen.app, []),
         "kb-log add": lambda: runner.invoke(
-            _mod("logbook").app,
+            _mod("maintain.logbook").app,
             ["add", "--type", "compile", "--title", "T"],
         ),
         "migrate --write": lambda: runner.invoke(
@@ -284,7 +285,7 @@ def test_ac_9_require_okf_compares_the_build_not_the_bundle(bundle):
 
 
 def _add(*extra: str):
-    return runner.invoke(_mod("logbook").app, ["add", *extra])
+    return runner.invoke(_mod("maintain.logbook").app, ["add", *extra])
 
 
 def test_ac_10_log_entries_go_under_their_date_newest_first(bundle):
@@ -348,7 +349,7 @@ def test_ac_12_an_old_form_log_is_refused(bundle):
 
 
 def test_ac_13_convert_groups_entries_by_date_and_is_idempotent():
-    logbook = _mod("logbook")
+    logbook = _mod("maintain.logbook")
 
     converted = logbook.convert(OLD_LOG)
 
@@ -377,7 +378,7 @@ def test_ac_13_convert_groups_entries_by_date_and_is_idempotent():
 
 
 def test_ac_13_convert_names_the_line_of_an_unknown_heading():
-    logbook = _mod("logbook")
+    logbook = _mod("maintain.logbook")
     text = "# Log\n\n## [2026-01-01] 📥 ingest | One\n\nbody\n\n## Miscellany\n\nx\n"
 
     with pytest.raises(ValueError, match=r"\b7\b"):
