@@ -77,6 +77,7 @@ class BundleState:
     okf_version: str = ""
     needs_upgrade: bool = False
     purpose: str = ""
+    accepts_notes: bool = False
 
 
 @dataclass
@@ -268,7 +269,8 @@ def _bundle_state(bundle: config.Bundle) -> BundleState:
     Returns:
         Its name, root, source, whether ``okf.toml`` is present, how many
         articles its wiki holds, the OKF version it declares, whether that
-        needs ``kb-upgrade`` and the ``purpose`` its ``okf.toml`` gives.
+        needs ``kb-upgrade``, the ``purpose`` its ``okf.toml`` gives and whether
+        a note under this name would reach it.
 
     """
     root = bundle.config.root
@@ -284,6 +286,7 @@ def _bundle_state(bundle: config.Bundle) -> BundleState:
         okf_version=version,
         needs_upgrade=article.is_legacy(version),
         purpose=bundle.config.purpose,
+        accepts_notes=config.takes_notes(bundle),
     )
 
 

@@ -67,8 +67,8 @@ SPEC_KEYS = {
 UPLOADED = {"kb-query/wiki"}
 
 #: Skills Claude may invoke on its own. Every other skill writes files or
-#: commits, so only the user starts it. export-note writes too, but only to the
-#: outbox and only what the user has picked.
+#: commits, so only the user starts it. export-note writes too, but only to a
+#: knowledge base's raw notes and only what the user has picked.
 MODEL_INVOCABLE = {"kb-query/wiki", "kb-query/export-note"}
 
 #: Skills that write into a bundle, and so must learn its zone names first.

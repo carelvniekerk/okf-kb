@@ -1,36 +1,32 @@
-"""Write one session note to the outbox, for import into a knowledge base later.
+"""Add one session note to a knowledge base's ``<raw>/notes/``.
 
-The outbox is ``~/wiki-outbox/<bundle>/``, outside every knowledge base. That is
-what lets ``kb-mcp`` offer a writing tool at all: the server reaches every
-declared bundle from wherever it runs, so the writer takes a bundle *name* and
-never a path, and refuses any target that resolves into a bundle.
-
-This module reads bundles (their names, and the notes already imported, to
-refuse a duplicate) and writes nothing inside one.
+This is the one write ``kb-mcp`` makes, and the server reaches bundles from
+wherever it runs. So the writer takes a name from the user config and never a
+path, writes only into a bundle whose ``okf.toml`` opts in, and only creates a
+file. It runs no git: ``/kb:compile`` lists the uncommitted note, asks and
+commits it.
 """
 
 from __future__ import annotations
 
 import hashlib
 import itertools
-import os
 import re
 import unicodedata
 from dataclasses import dataclass
-from pathlib import Path
 from typing import TYPE_CHECKING, Literal
 
 from okf_kb import config
 from okf_kb import frontmatter as fm
 
 if TYPE_CHECKING:
-    from collections.abc import Sequence
     from datetime import date
+    from pathlib import Path
 
 type SourceType = Literal["discussion", "technical", "experiment"]
 
-#: Directory under the home folder holding one folder of notes per bundle.
-OUTBOX_DIRNAME = "wiki-outbox"
+#: Folder of the raw zone that notes go into, as ``/kb-capture:capture`` uses.
+NOTES_DIRNAME = "notes"
 
 #: Longest slug taken from a title.
 SLUG_LENGTH = 50
@@ -70,12 +66,12 @@ class Written:
     warnings: tuple[str, ...] = ()
 
 
-class OutboxError(RuntimeError):
+class NoteError(RuntimeError):
     """Raised when a note is refused or cannot be written."""
 
 
 def write_note(note: Note, today: date) -> Written:
-    """Validate a note and write it to its bundle's outbox folder.
+    """Validate a note and add it to its bundle's ``<raw>/notes/``.
 
     Args:
         note: The note to write.
@@ -85,19 +81,25 @@ def write_note(note: Note, today: date) -> Written:
         The file written, its origin id and any warnings.
 
     Raises:
-        OutboxError: If the bundle is not declared, a field is invalid, the
-            outbox folder lies inside a knowledge base, the same note already
-            exists or the file cannot be written.
-        ConfigError: If the configuration is malformed or declares no bundle.
+        NoteError: If the bundle takes no notes, a field is invalid, the notes
+            folder is not where it should be, the same note already exists or
+            the file cannot be written.
+        ConfigError: If the user config does not name the bundle, or a
+            configuration is malformed.
 
     """
-    declared = config.resolve_roots([config.ALL_BUNDLES])
-    bundle = _bundle(note.bundle, declared)
+    bundle = config.user_bundle(note.bundle)
+    if not bundle.config.accepts_notes:
+        msg = (
+            f"{bundle.config.root / config.CONFIG_FILENAME} does not set "
+            f"[bundle] accepts_notes = true, so {bundle.name!r} takes no notes"
+        )
+        raise NoteError(msg)
     _check_fields(note)
-    folder = _folder(bundle.name, declared)
+    folder = _folder(bundle.config)
     stem = f"{today.isoformat()}-{_slug(note.title)}"
     origin_id = _origin_id(note)
-    warnings = _refuse_duplicate(origin_id, (folder, bundle.config.raw / "notes"))
+    warnings = _refuse_duplicate(origin_id, folder)
     text = fm.dumps(
         {
             "type": "note",
@@ -114,31 +116,6 @@ def write_note(note: Note, today: date) -> Written:
     return Written(_create(folder, stem, text), origin_id, warnings)
 
 
-def _bundle(name: str, declared: Sequence[config.Bundle]) -> config.Bundle:
-    """Find a declared bundle by name.
-
-    Args:
-        name: The name the caller gave.
-        declared: Every bundle in scope.
-
-    Returns:
-        The bundle of that name.
-
-    Raises:
-        OutboxError: If no bundle has the name, or the name could not be used as
-            a folder name. A path is never accepted.
-
-    """
-    # The name becomes a folder name, and a quoted TOML key may hold anything.
-    if name != ".." and Path(name).name == name:
-        for bundle in declared:
-            if bundle.name == name:
-                return bundle
-    known = ", ".join(sorted(b.name for b in declared))
-    msg = f"unknown knowledge base {name!r}; known: {known}"
-    raise OutboxError(msg)
-
-
 def _check_fields(note: Note) -> None:
     """Refuse a blank or multi-line field and an author that is no actor id.
 
@@ -146,54 +123,57 @@ def _check_fields(note: Note) -> None:
         note: The note to check.
 
     Raises:
-        OutboxError: Naming the first field that is invalid.
+        NoteError: Naming the first field that is invalid.
 
     """
     for key in ("title", "description", "body"):
         if not getattr(note, key).strip():
             msg = f"{key} must not be blank"
-            raise OutboxError(msg)
+            raise NoteError(msg)
     # A `---` line inside a frontmatter value would end the block early, and
     # the note could then no longer be read or recognised as a duplicate.
     one_line = [("title", note.title), ("description", note.description)]
     for key, value in [*one_line, *(("tags", tag) for tag in note.tags)]:
         if len(value.splitlines()) > 1:
             msg = f"{key} must be a single line"
-            raise OutboxError(msg)
+            raise NoteError(msg)
     if _AUTHOR_RE.fullmatch(note.author) is None:
         msg = (
             f"author {note.author!r} must have the form <producer>/<id>, for "
             f"example claude-code/<model id>"
         )
-        raise OutboxError(msg)
+        raise NoteError(msg)
 
 
-def _folder(name: str, declared: Sequence[config.Bundle]) -> Path:
-    """Locate a bundle's outbox folder and check that it is outside every bundle.
+def _folder(cfg: config.Config) -> Path:
+    """Locate a bundle's notes folder and check that it is where it claims to be.
 
     Args:
-        name: A declared bundle name.
-        declared: Every bundle in scope.
+        cfg: The bundle's configuration.
 
     Returns:
-        The folder, with symlinks resolved. It may not exist yet.
+        ``<raw>/notes``, resolved. It may not exist yet.
 
     Raises:
-        OutboxError: If the folder lies inside a knowledge base.
+        NoteError: If the folder is a link, or lies outside the bundle, inside
+            its wiki or inside another bundle.
 
     """
-    folder = (Path.home() / OUTBOX_DIRNAME / name).resolve()
-    # A zone may be a symlink to storage that no okf.toml encloses, so the walk
-    # up from the folder is not enough on its own.
-    zones = (zone.resolve() for b in declared for zone in (b.config.wiki, b.config.raw))
-    if config.find_root(folder) is not None or any(
-        folder.is_relative_to(zone) for zone in zones
+    root = cfg.root.resolve()
+    folder = cfg.raw.resolve() / NOTES_DIRNAME
+    # A shared wiki can ship a link, which would put the file somewhere that
+    # neither the user nor compile looks.
+    if (
+        folder.resolve() != folder
+        or not folder.is_relative_to(root)
+        or folder.is_relative_to(cfg.wiki.resolve())
+        or config.find_root(folder) != root
     ):
         msg = (
-            f"the outbox folder resolves to {folder}, inside a knowledge base; "
-            f"nothing was written"
+            f"{cfg.raw / NOTES_DIRNAME} resolves to {folder.resolve()}, which is "
+            f"not the notes folder of this knowledge base; nothing was written"
         )
-        raise OutboxError(msg)
+        raise NoteError(msg)
     return folder
 
 
@@ -208,7 +188,7 @@ def _slug(title: str) -> str:
         characters.
 
     Raises:
-        OutboxError: If the title has no ASCII letter or digit.
+        NoteError: If the title has no ASCII letter or digit.
 
     """
     ascii_title = unicodedata.normalize("NFKD", title).encode("ascii", "ignore")
@@ -216,7 +196,7 @@ def _slug(title: str) -> str:
     slug = words[:SLUG_LENGTH].rstrip("-")
     if not slug:
         msg = f"title {title!r} needs at least one ASCII letter or digit"
-        raise OutboxError(msg)
+        raise NoteError(msg)
     return slug
 
 
@@ -238,39 +218,39 @@ def _origin_id(note: Note) -> str:
     return f"sha256:{hashlib.sha256(chr(0).join(parts).encode()).hexdigest()}"
 
 
-def _refuse_duplicate(origin_id: str, folders: Sequence[Path]) -> tuple[str, ...]:
-    """Refuse a note that one of the folders already holds.
+def _refuse_duplicate(origin_id: str, folder: Path) -> tuple[str, ...]:
+    """Refuse a note that the folder already holds, in it or below it.
 
     Args:
         origin_id: The new note's origin id.
-        folders: Where a copy of it could be. A missing folder holds nothing.
+        folder: The notes folder. A missing folder holds nothing.
 
     Returns:
         One warning per file that could not be read, since it might be the copy.
 
     Raises:
-        OutboxError: Naming the file that already holds the note.
+        NoteError: Naming the file that already holds the note.
 
     """
-    warnings: list[str] = []
-    for folder in folders:
-        # The listing below skips a folder it may not read, so ask first.
+    # The listing below silently skips a folder it may not read, at any depth,
+    # so walk the tree once to hear about those.
+    unlisted: list[OSError] = []
+    for _ in folder.walk(on_error=unlisted.append):
+        pass
+    warnings = [
+        f"not checked for a duplicate: {exc.filename}: {exc}"
+        for exc in unlisted
+        if not isinstance(exc, FileNotFoundError)
+    ]
+    for path in fm.iter_markdown(folder):
         try:
-            os.scandir(folder).close()
-        except FileNotFoundError:
+            existing = fm.load(path).frontmatter.get("origin_id")
+        except (fm.FrontmatterError, UnicodeDecodeError, OSError) as exc:
+            warnings.append(f"not checked for a duplicate: {path}: {exc}")
             continue
-        except OSError as exc:
-            warnings.append(f"not checked for a duplicate: {folder}: {exc}")
-            continue
-        for path in fm.iter_markdown(folder):
-            try:
-                existing = fm.load(path).frontmatter.get("origin_id")
-            except (fm.FrontmatterError, UnicodeDecodeError, OSError) as exc:
-                warnings.append(f"not checked for a duplicate: {path}: {exc}")
-                continue
-            if existing == origin_id:
-                msg = f"this note already exists: {path}"
-                raise OutboxError(msg)
+        if existing == origin_id:
+            msg = f"this note already exists: {path}"
+            raise NoteError(msg)
     return tuple(warnings)
 
 
@@ -286,7 +266,7 @@ def _create(folder: Path, stem: str, text: str) -> Path:
         The file created.
 
     Raises:
-        OutboxError: If the folder or the file cannot be written.
+        NoteError: If the folder or the file cannot be written.
 
     """
     try:
@@ -309,5 +289,5 @@ def _create(folder: Path, stem: str, text: str) -> Path:
             return path
     except OSError as exc:
         msg = f"cannot write to {folder}: {exc}"
-        raise OutboxError(msg) from exc
+        raise NoteError(msg) from exc
     raise AssertionError  # itertools.count never ends

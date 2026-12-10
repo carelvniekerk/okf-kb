@@ -10,6 +10,9 @@ title = "🧠 Knowledge Base"    # seeds the root index until wiki/index.md hold
 # What belongs in this bundle. kb-mcp reports it, and the export-note skill
 # picks the bundle for a note by it.
 purpose = ""
+# Whether the kb-mcp note tool may add notes to <raw>/notes/. The bundle must
+# also be listed in the user config.
+accepts_notes = false
 
 # Directory names, relative to the bundle root. Configure these when adopting a
 # folder that already uses different names; omit them otherwise.

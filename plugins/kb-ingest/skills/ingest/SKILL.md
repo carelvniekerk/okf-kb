@@ -41,7 +41,8 @@ Do not use WebFetch to save a page: it returns a model's rendering of the page, 
    If the file's frontmatter cannot be read, `--force` discards it and warns, so say that when you offer it.
    A legacy `.doc` or `.ppt` is not supported: ask the user to save it as `.docx` or `.pptx` first.
    An arXiv warning about few section headings means the conversion is likely incomplete: tell the user, and offer to delete the markdown and re-ingest from the PDF.
-3. Commit what the command wrote: `git add <raw> && git commit -m "ingest: <short description>"`.
+3. Commit what the command wrote, and nothing else in the raw zone, because an uncommitted note may be waiting there for its compile.
+   Stage the original if there is one, the markdown and `<raw>/images/<stem or id>/` if it was created or changed, then `git commit -m "ingest: <short description>"`.
 4. Add one entry with `kb-log add --type ingest --title "<arXiv id: title, file name or page title>"`, which writes today's date and keeps the existing entries.
 5. Ask whether to compile the new source now or later.
 

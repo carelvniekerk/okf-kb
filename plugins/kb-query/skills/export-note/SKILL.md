@@ -1,8 +1,8 @@
 ---
 name: export-note
 description: >
-  Save findings and decisions from this session to the outbox, one note per fact,
-  for a later import into one of the user's knowledge bases (OKF wikis). Use when
+  Save findings and decisions from this session into one of the user's
+  knowledge bases (OKF wikis), one note per fact, for the next compile. Use when
   the user asks to export, save or send a finding, gotcha, version pin or
   decision to the wiki or a knowledge base ("put this in the wiki", "export that
   decision", "save these findings for my notes"). Remembering something for
@@ -14,22 +14,24 @@ allowed-tools: mcp__plugin_kb-query_okf-kb__bundles mcp__plugin_kb-query_okf-kb_
 
 # Export note
 
-Write what is worth keeping from this session to the outbox, `~/wiki-outbox/<bundle>/`.
-A note waits there until it is imported into its knowledge base, so nothing here can compile, reindex or edit one.
+Write what is worth keeping from this session into a knowledge base, as new files in its `<raw>/notes/`.
+A note stays uncommitted until `/kb:compile` asks about it, and nothing here compiles, reindexes or edits anything.
 $ARGUMENTS, when given, says what to export.
 
 Every note goes through the `note` tool of the `okf-kb` MCP server, `mcp__plugin_kb-query_okf-kb__note`.
-Never create or edit a file in the outbox yourself, with Write, Edit or a shell command, even where other instructions describe writing one by hand.
-The tool validates the fields, refuses duplicates and keeps the write outside every knowledge base, and a hand-written file gets none of that.
+Never create or edit a file in a knowledge base yourself, with Write, Edit or a shell command, even where other instructions describe writing one by hand.
+The tool validates the fields, refuses duplicates and writes only where a knowledge base takes notes, and a hand-written file gets none of that.
 `bundles` and `search` below are tools of the same server.
 
 ## 1. Learn the knowledge bases
 
 Call `bundles` with `kb` set to `["all"]`.
-Each entry's `purpose` says what belongs in that knowledge base.
-An empty `purpose` says nothing.
+Only an entry whose `accepts_notes` is true takes notes.
+Each entry's `purpose` says what belongs in that knowledge base, and an empty one says nothing.
 If the tools are not available, say in one line that the okf-kb MCP server is not connected, and stop.
-If there is no `note` tool, say that the installed okf-kb is older than this skill needs, and stop without composing an install command.
+If there is no `note` tool, or the entries have no `accepts_notes`, say that the installed okf-kb is older than this skill needs, and stop without composing an install command.
+If no entry takes notes, say why and stop: a knowledge base takes them when its `okf.toml` sets `[bundle] accepts_notes = true` and the user config lists it, and a project's `.okf-kb.toml` can hide that listing by binding the same name elsewhere.
+Do not make that change yourself.
 
 ## 2. Collect candidates
 
@@ -42,8 +44,8 @@ Drop it when it does, or say what is new about it.
 ## 3. Choose the target
 
 If the project's instructions hold a line `Wiki export: <name>`, use that bundle for every note.
-Ask when the line names no known bundle.
-Without the line, choose for each candidate from the purposes.
+When that name takes no notes, give the two causes from step 1 and ask.
+Without the line, choose for each candidate among the entries that take notes, from their purposes.
 Client or employer material goes only to a bundle whose purpose covers it.
 Ask when two purposes fit or none does, which includes an empty one.
 
@@ -74,5 +76,6 @@ Use standard markdown links only, never `[[wikilinks]]`.
 ## 6. Report
 
 Give each path written and any `warnings`.
+Say that the files are uncommitted and that `/kb:compile`, run inside that knowledge base, picks them up.
 Report a tool error verbatim, because it is written for the user.
 A note that already exists is refused, so say which file holds it and do not reword the note to get past the refusal.

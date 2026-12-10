@@ -13,10 +13,9 @@ server's working directory: Claude Code starts it in the project, where walk-up
 and ``.okf-kb.toml`` apply, while the desktop app starts it outside any
 project, which leaves only the user config.
 
-``note`` is the one tool that writes, and it writes to the outbox in the home
-folder through :mod:`okf_kb.outbox`, never into a bundle. No tool may write
-into a bundle: it would reach bundles the user is not standing in, which the
-``--kb`` rule forbids for the CLI.
+``note`` is the one tool that writes. Through :mod:`okf_kb.rawnote` it adds one
+file to the ``<raw>/notes/`` of a bundle that the user config names and that opts
+in. No tool may change a file in a bundle or write into a wiki.
 """
 
 from __future__ import annotations
@@ -29,7 +28,7 @@ from mcp.server.mcpserver.exceptions import ToolError
 from mcp.types import ToolAnnotations
 from pydantic import Field
 
-from okf_kb import article, config, doctor, graph, outbox, read
+from okf_kb import article, config, doctor, graph, rawnote, read
 from okf_kb import search as search_mod
 
 #: Registered name. The plugin's ``.mcp.json`` and the desktop config use it
@@ -41,8 +40,8 @@ READ_LIMIT = 10
 
 INSTRUCTIONS = f"""\
 Access to the user's Open Knowledge Format knowledge bases (wikis). Every tool
-reads, except `note`, which saves one finding to an outbox folder and never
-writes into a knowledge base.
+reads, except `note`, which adds one new file to a knowledge base's raw notes
+folder and changes nothing else.
 Check them before answering from training data whenever a question may touch
 something the user has written down, researched or discussed.
 
@@ -55,10 +54,11 @@ whether coverage is sufficient or where the gaps are. If the wiki has nothing,
 say so; do not fill the gap from training data and present it as the wiki's.
 
 Call `note` only when the user asks to save or export something and has picked
-what to save. Call `bundles` with `kb` set to ["all"] first: each entry's
-`purpose` says what belongs in that knowledge base. Send client or employer
-material only to one whose purpose covers it, and ask when two fit or none does,
-which includes an empty one. Never put a secret or personal data in a note.
+what to save. Call `bundles` with `kb` set to ["all"] first and offer only
+entries whose `accepts_notes` is true. `purpose` says what belongs in each. Send
+client or employer material only to one whose purpose covers it, and ask when
+two fit or none does, which includes an empty one. Never put a secret or
+personal data in a note.
 
 Tool errors are written for the user: relay them verbatim, and never compose an
 install or configuration command.
@@ -73,7 +73,7 @@ _READ_ONLY = ToolAnnotations(
     open_world_hint=False,
 )
 
-_WRITES_OUTBOX = ToolAnnotations(
+_ADDS_NOTE = ToolAnnotations(
     read_only_hint=False,
     destructive_hint=False,
     idempotent_hint=True,
@@ -126,7 +126,8 @@ def bundles(kb: Kb = None) -> dict[str, Any]:
     """List the knowledge bases in scope. Call this first, once.
 
     Each entry has `name`, `path`, `source` (`walk-up` means the session is
-    inside that bundle), `articles` and `purpose`, which says what belongs in it.
+    inside that bundle), `articles`, `purpose`, which says what belongs in it,
+    and `accepts_notes`, which says whether `note` may write to that name.
     An empty `bundles` list is not an error: `searched` says where the server
     looked.
     """
@@ -265,7 +266,7 @@ def read_article(
     return read.render(bundle, rel, text)
 
 
-@server.tool(title="Save a note to the outbox", annotations=_WRITES_OUTBOX)
+@server.tool(title="Save a note to a knowledge base", annotations=_ADDS_NOTE)
 def note(  # noqa: PLR0913, PLR0917
     bundle: Annotated[
         str,
@@ -282,19 +283,20 @@ def note(  # noqa: PLR0913, PLR0917
         Field(description="The writing model, as claude-code/<model id>."),
     ],
     source_type: Annotated[
-        outbox.SourceType,
+        rawnote.SourceType,
         Field(description="discussion for a decision, technical for a finding."),
     ],
     tags: Annotated[list[str] | None, Field(description="Topic tags.")] = None,
 ) -> dict[str, Any]:
-    """Save one finding or decision as a note in the outbox, for a later import.
+    """Save one finding or decision as a note in a knowledge base.
 
-    Writes to `~/wiki-outbox/<bundle>/` and never into a knowledge base. Call it
-    only for what the user has picked, one fact per call. Take `bundle` from
-    `bundles` with `kb` set to ["all"]. Returns `path`, `origin_id` and
-    `warnings`, and refuses a note that already exists.
+    Adds one file to `<raw>/notes/` and leaves it uncommitted, for the next
+    compile. Call it only for what the user has picked, one fact per call. Take
+    `bundle` from the entries of `bundles` with `kb` set to ["all"] whose
+    `accepts_notes` is true. Returns `path`, `origin_id` and `warnings`, and
+    refuses a note that already exists.
     """
-    entry = outbox.Note(
+    entry = rawnote.Note(
         bundle=bundle,
         title=title,
         description=description,
@@ -304,8 +306,8 @@ def note(  # noqa: PLR0913, PLR0917
         tags=tuple(tags or ()),
     )
     try:
-        written = outbox.write_note(entry, dt.datetime.now().astimezone().date())
-    except (outbox.OutboxError, config.ConfigError) as exc:
+        written = rawnote.write_note(entry, dt.datetime.now().astimezone().date())
+    except (rawnote.NoteError, config.ConfigError) as exc:
         raise ToolError(str(exc)) from exc
     return {
         "path": str(written.path),

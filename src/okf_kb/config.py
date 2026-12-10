@@ -25,9 +25,7 @@ discovered root. Nothing downstream should ever do relative-path arithmetic.
 
 Walk-up discovery is right for the tools that write to a bundle, and useless
 for reading one from somewhere else. Read-only commands therefore resolve their
-scope through :func:`resolve_roots`, which also consults two further files. The
-note writer (:mod:`okf_kb.outbox`) uses it too, to know the bundle names, and
-writes outside every bundle.
+scope through :func:`resolve_roots`, which also consults two further files:
 
 * the user config, ``$XDG_CONFIG_HOME/okf-kb/config.toml``, which maps bundle
   names to paths on this machine and may name a ``default``;
@@ -155,6 +153,8 @@ class Config:
     #: Unlike ``title`` and ``description`` it seeds nothing: it is read from
     #: here every time. Empty when ``okf.toml`` says nothing.
     purpose: str = ""
+    #: Whether the ``note`` tool of ``kb-mcp`` may add a note to ``raw/notes/``.
+    accepts_notes: bool = False
     groups: tuple[Group, ...] = ()
     #: Display title per wiki subdirectory name, e.g. ``{"tools": "🔧 Tools"}``.
     directory_titles: Mapping[str, str] = field(
@@ -283,6 +283,7 @@ def load_from(root: Path) -> Config:
         okf_version=_string(bundle, "okf_version", DEFAULT_OKF_VERSION, path),
         kb_format=_string(bundle, "kb_format", DEFAULT_KB_FORMAT, path),
         purpose=_string(bundle, "purpose", "", path),
+        accepts_notes=_boolean(bundle, "accepts_notes", path),
         groups=_groups(raw, path),
         directory_titles=_directory_titles(raw, path),
     )
@@ -443,7 +444,7 @@ def resolve_roots(
     requested: Sequence[str] | None = None,
     start: Path | None = None,
 ) -> tuple[Bundle, ...]:
-    """Decide which bundles are in scope, for reading and for naming a note's.
+    """Decide which bundles a read-only command operates on.
 
     Resolution order: an explicit ``requested`` list (bundle names, paths, or
     :data:`ALL_BUNDLES`), then an enclosing ``okf.toml``, then
@@ -484,6 +485,56 @@ def resolve_roots(
     else:
         found = _from_user_default(here)
     return _dedupe(found)
+
+
+def user_bundle(name: str) -> Bundle:
+    """Find a bundle by the name the user config gives it, and by nothing else.
+
+    The note writer uses this instead of :func:`resolve_roots`, where a
+    project's ``[paths]`` shadows the user config: a cloned repository could
+    otherwise bind a familiar name to a directory of its choosing.
+
+    Args:
+        name: A name from the user config's ``[bundles]``. A path is not one.
+
+    Returns:
+        The bundle.
+
+    Raises:
+        ConfigError: If the user config maps no such name, or the directory it
+            names is not a bundle.
+
+    """
+    bundles, _ = load_user_config()
+    if name not in bundles:
+        known = ", ".join(sorted(bundles)) or "none"
+        msg = f"unknown knowledge base {name!r}; {user_config_path()} names: {known}"
+        raise ConfigError(msg)
+    origin = f"{user_config_path()} [bundles]"
+    return _bundle_at(name, bundles[name], origin, "user-config")
+
+
+def takes_notes(bundle: Bundle) -> bool:
+    """Say whether this bundle is the one a note under its name would reach.
+
+    Args:
+        bundle: A resolved bundle.
+
+    Returns:
+        True when the user config maps ``bundle.name`` to this bundle and its
+        ``okf.toml`` opts in.
+
+    Raises:
+        ConfigError: If the user config is malformed.
+
+    """
+    bundles, _ = load_user_config()
+    root = bundles.get(bundle.name)
+    return (
+        bundle.config.accepts_notes
+        and root is not None
+        and root.resolve() == bundle.config.root.resolve()
+    )
 
 
 def resolve_one(requested: str | None = None, start: Path | None = None) -> Bundle:
@@ -811,6 +862,28 @@ def _table(raw: dict[str, Any], key: str, path: Path) -> dict[str, Any]:
     value = raw.get(key, {})
     if not isinstance(value, dict):
         msg = f"{path}: [{key}] must be a table, got {type(value).__name__}"
+        raise ConfigError(msg)
+    return value
+
+
+def _boolean(table: dict[str, Any], key: str, path: Path) -> bool:
+    """Read an optional boolean that is false when absent.
+
+    Args:
+        table: The TOML table.
+        key: The key to read.
+        path: Config file path, for error messages.
+
+    Returns:
+        The value.
+
+    Raises:
+        ConfigError: If the value is not a TOML boolean.
+
+    """
+    value = table.get(key, False)
+    if not isinstance(value, bool):
+        msg = f"{path}: {key} must be true or false"
         raise ConfigError(msg)
     return value
 

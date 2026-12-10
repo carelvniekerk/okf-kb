@@ -99,7 +99,9 @@ def test_ac_32_the_contracts_place_upgrade_and_logbook():
     fourth = next(layer for layer in layers if "okf_kb.logbook" in layer)
     assert "okf_kb.health" in second
     assert "okf_kb.okf" in fourth
-    forbidden = contracts["The MCP server cannot reach a bundle-writing module"]
+    forbidden = contracts[
+        "The MCP server writes into a bundle only through the note writer"
+    ]
     assert {"okf_kb.upgrade", "okf_kb.logbook"} <= set(forbidden["forbidden_modules"])
     video = contracts["Nothing outside okf_kb.video imports it"]
     assert {"okf_kb.upgrade", "okf_kb.logbook"} <= set(video["source_modules"])
