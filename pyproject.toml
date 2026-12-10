@@ -28,20 +28,20 @@ video = ["mlx-whisper>=0.4.3", "python-slugify>=8.0.4", "yt-dlp>=2026.3.17"]
 all = ["okf-kb[ingest,video]"]
 
 [project.scripts]
-kb-upgrade = "okf_kb.upgrade:app"
-kb-log = "okf_kb.logbook:app"
-kb-search = "okf_kb.search:app"
-kb-stats = "okf_kb.stats:app"
-kb-export = "okf_kb.export:app"
-kb-ingest = "okf_kb.ingest:main"
-kb-health = "okf_kb.health:app"
-kb-doctor = "okf_kb.doctor:app"
-kb-graph = "okf_kb.graph:app"
-kb-read = "okf_kb.read:app"
-kb-mcp = "okf_kb.mcp_server:main"
-kb-index = "okf_kb.index_gen:app"
-kb-provenance = "okf_kb.provenance:app"
-kb-video = "okf_kb.video:main"
+kb-upgrade = "okf_kb.maintain.upgrade:app"
+kb-log = "okf_kb.maintain.logbook:app"
+kb-search = "okf_kb.query.search:app"
+kb-stats = "okf_kb.query.stats:app"
+kb-export = "okf_kb.maintain.export:app"
+kb-ingest = "okf_kb.sources.ingest:main"
+kb-health = "okf_kb.maintain.health:app"
+kb-doctor = "okf_kb.query.doctor:app"
+kb-graph = "okf_kb.query.graph:app"
+kb-read = "okf_kb.query.read:app"
+kb-mcp = "okf_kb.server.mcp_server:main"
+kb-index = "okf_kb.maintain.index_gen:app"
+kb-provenance = "okf_kb.maintain.provenance:app"
+kb-video = "okf_kb.sources.video:main"
 tests = "pytest:main"
 
 [dependency-groups]
@@ -82,59 +82,95 @@ addopts = "-q --strict-markers"
 root_package = "okf_kb"
 
 [[tool.importlinter.contracts]]
-name = "Read-side modules sit above the shared model and config"
+name = "Packages depend downwards"
 type = "layers"
+containers = ["okf_kb"]
 layers = [
-    "okf_kb.mcp_server",
-    "okf_kb.read | okf_kb.stats | okf_kb.health | okf_kb.upgrade",
-    "okf_kb.graph | okf_kb.search | okf_kb.index_gen | okf_kb.provenance | okf_kb.doctor | okf_kb.ingest | okf_kb.export | okf_kb.conformance",
-    "okf_kb.okf | okf_kb.logbook",
-    "okf_kb.gitmeta | okf_kb.article | okf_kb.links | okf_kb.extras",
-    "okf_kb.frontmatter",
-    "okf_kb.config",
+    "server",
+    "sources",
+    "maintain",
+    "query",
+    "core",
 ]
+exhaustive = true
+
+# The order inside each package. A new module has to be placed here.
+[[tool.importlinter.contracts]]
+name = "core is layered"
+type = "layers"
+containers = ["okf_kb.core"]
+layers = [
+    "article | links | extras",
+    "frontmatter",
+    "config",
+]
+exhaustive = true
 
 [[tool.importlinter.contracts]]
-name = "The MCP server cannot reach a writing module"
+name = "query is layered"
+type = "layers"
+containers = ["okf_kb.query"]
+layers = [
+    "read | stats",
+    "graph | search | doctor",
+]
+exhaustive = true
+
+[[tool.importlinter.contracts]]
+name = "maintain is layered"
+type = "layers"
+containers = ["okf_kb.maintain"]
+layers = [
+    "health | upgrade",
+    "index_gen | provenance | export | conformance",
+    "okf | logbook",
+    "gitmeta",
+]
+exhaustive = true
+
+[[tool.importlinter.contracts]]
+name = "server is layered"
+type = "layers"
+containers = ["okf_kb.server"]
+layers = [
+    "mcp_server",
+    "rawnote",
+]
+exhaustive = true
+
+[[tool.importlinter.contracts]]
+name = "sources is layered"
+type = "layers"
+containers = ["okf_kb.sources"]
+layers = [
+    "ingest | video",
+]
+exhaustive = true
+
+# Everything that writes into a bundle lives in maintain or sources, so a new
+# writer there is forbidden to the server with no edit here. The one write the
+# server makes is rawnote, which this also covers.
+[[tool.importlinter.contracts]]
+name = "The MCP server writes into a bundle only through the note writer"
 type = "forbidden"
-source_modules = ["okf_kb.mcp_server"]
-forbidden_modules = [
-    "okf_kb.ingest",
-    "okf_kb.export",
-    "okf_kb.provenance",
-    "okf_kb.index_gen",
-    "okf_kb.upgrade",
-    "okf_kb.logbook",
-    "okf_kb.okf",
-    "okf_kb.gitmeta",
-    "okf_kb.video",
-]
+source_modules = ["okf_kb.server"]
+forbidden_modules = ["okf_kb.maintain", "okf_kb.sources"]
 
 [[tool.importlinter.contracts]]
-name = "Nothing outside okf_kb.video imports it"
+name = "Nothing outside okf_kb.sources.video imports it"
 type = "forbidden"
 source_modules = [
-    "okf_kb.mcp_server",
-    "okf_kb.read",
-    "okf_kb.stats",
-    "okf_kb.health",
-    "okf_kb.graph",
-    "okf_kb.search",
-    "okf_kb.index_gen",
-    "okf_kb.provenance",
-    "okf_kb.doctor",
-    "okf_kb.ingest",
-    "okf_kb.export",
-    "okf_kb.okf",
-    "okf_kb.upgrade",
-    "okf_kb.logbook",
-    "okf_kb.conformance",
+    "okf_kb.core",
+    "okf_kb.query",
+    "okf_kb.maintain",
+    "okf_kb.server",
+    "okf_kb.sources.ingest",
 ]
-forbidden_modules = ["okf_kb.video"]
+forbidden_modules = ["okf_kb.sources.video"]
 
 [[tool.importlinter.contracts]]
 name = "The conformance rules take text and import no scanner or config"
 type = "forbidden"
-source_modules = ["okf_kb.conformance"]
-forbidden_modules = ["okf_kb.config"]
+source_modules = ["okf_kb.maintain.conformance"]
+forbidden_modules = ["okf_kb.core.config"]
 allow_indirect_imports = true

@@ -31,9 +31,10 @@ from pathlib import Path
 
 import pytest
 from conftest import GitBundle, needs_git
+from okf_kb.core import extras, frontmatter
+from okf_kb.maintain import okf
+from okf_kb.sources import ingest
 from typer.testing import CliRunner
-
-from okf_kb import extras, frontmatter, ingest, okf
 
 REPO_ROOT = Path(__file__).parents[2]
 PLUGINS = REPO_ROOT / "plugins"
@@ -71,7 +72,7 @@ root = sys.argv[1]
 for name in sys.argv[2:]:
     sys.modules[name] = None
 from typer.testing import CliRunner
-from okf_kb import ingest
+from okf_kb.sources import ingest
 os.chdir(root)
 result = CliRunner().invoke(ingest.app, ["list-unconverted", "--json-output"])
 print(result.exit_code)

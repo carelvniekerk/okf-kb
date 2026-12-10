@@ -17,7 +17,8 @@ from typing import TYPE_CHECKING
 import pytest
 from typer.testing import CliRunner
 
-from okf_kb import config, graph
+from okf_kb.core import config
+from okf_kb.query import graph
 
 if TYPE_CHECKING:
     from pathlib import Path

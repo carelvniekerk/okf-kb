@@ -15,7 +15,7 @@ from pathlib import Path
 
 import pytest
 
-from okf_kb import config
+from okf_kb.core import config
 
 
 def _bundle(tmp_path: Path, toml: str = "") -> Path:

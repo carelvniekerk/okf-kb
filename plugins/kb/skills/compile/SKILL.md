@@ -66,7 +66,8 @@ Compile works only from markdown, so the converted `.md` is the source and `sour
 
 - `missing` and `stale`: run `kb-ingest convert <file>` on each.
   It writes the markdown beside the original, records the original's hash in `converted_sha256` and saves embedded images to `<raw>/images/<stem>/`, linked from the markdown.
-  Commit what it wrote: `git add <raw> && git commit -m "ingest: convert <N> documents to markdown"`.
+  Commit what it wrote, and nothing else in the raw zone, because a note awaiting step 3 may be there.
+  Stage each original, its `.md` and `<raw>/images/<stem>/` where it was created or changed, then `git commit -m "ingest: convert <N> documents to markdown"`.
 - `unsupported`: formats no converter reads, such as `.doc` and `.ppt`.
   List them in the log entry and leave them alone.
 - `conflicting`: another original, such as a PDF with the same name, already owns the markdown file.
@@ -97,7 +98,7 @@ The ingest, capture, transcribe and video skills commit or stage the raw source 
 LAST=$(git log -1 --format=%H -E --grep='^(compile|init):')
 git diff --name-only --diff-filter=AM "$LAST"..HEAD -- '<raw>/*.md'   # new and modified
 git diff --name-only --diff-filter=D  "$LAST"..HEAD -- '<raw>/*.md'   # deleted
-git status --porcelain -- <raw>                                        # not yet committed
+git status --porcelain --untracked-files=all -- <raw>                  # not yet committed
 ```
 
 In a git pathspec `*` also matches `/`, so `'<raw>/*.md'` reaches every subfolder.

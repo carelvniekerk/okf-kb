@@ -19,8 +19,8 @@ from pathlib import Path
 
 import pytest
 
-from okf_kb import frontmatter as fm
-from okf_kb import okf
+from okf_kb.core import frontmatter as fm
+from okf_kb.maintain import okf
 
 MEETING = "raw/meetings/2026-07-16-accenture-mythos-assessment-platform.md"
 VIDEO = "raw/videos/the-state-pattern-OeirQdzYdnc.md"

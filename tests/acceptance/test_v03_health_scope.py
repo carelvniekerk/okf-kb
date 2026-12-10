@@ -19,10 +19,12 @@ import tomllib
 from pathlib import Path
 
 import pytest
+from layout_support import require
+from okf_kb.core import frontmatter
+from okf_kb.maintain import export, index_gen
+from okf_kb.query import graph
 from typer.testing import CliRunner
 from v03_health_support import bundle, codes, groups, run_health, write
-
-from okf_kb import export, frontmatter, graph, index_gen
 
 REPO_ROOT = Path(__file__).parents[2]
 SRC = REPO_ROOT / "src" / "okf_kb"
@@ -123,16 +125,18 @@ def test_ac_24_no_index_lists_a_dot_or_underscore_directory(tmp_path):
 # AC-16: one place lists a wiki's markdown
 # --------------------------------------------------------------------------
 
-#: (module, enclosing function or None for the whole module) that may glob *.md.
+#: (module or folder, enclosing function or None for all of it) that may glob *.md.
 ALLOWED = {
-    ("ingest.py", None),
-    ("video", None),
-    ("health.py", "check_image_subdirs"),
-    ("health.py", "check_image_refs"),
-    ("index_gen.py", "_build_node"),
+    ("sources/ingest.py", None),
+    ("sources/video", None),
+    ("maintain/health.py", "check_image_subdirs"),
+    ("maintain/health.py", "check_image_refs"),
+    ("maintain/index_gen.py", "_build_node"),
     # Scans the raw zone, which has no dot-path rule (design AC-16 table).
-    ("upgrade.py", "_plan_pages"),
+    ("maintain/upgrade.py", "_plan_pages"),
 }
+#: The one module that lists a wiki's markdown.
+EXEMPT = "core/frontmatter.py"
 
 
 def _md_globs(path: Path) -> list[tuple[str | None, int]]:
@@ -159,19 +163,24 @@ def _md_globs(path: Path) -> list[tuple[str | None, int]]:
     return found
 
 
-def test_ac_16_only_frontmatter_globs_a_wiki_for_markdown():
+def _glob_offenders(root: Path) -> list[str]:
     offenders = []
-    for path in sorted(SRC.rglob("*.py")):
-        rel = path.relative_to(SRC)
-        if rel.as_posix() == "frontmatter.py":
+    for path in sorted(root.rglob("*.py")):
+        rel = path.relative_to(root).as_posix()
+        if rel == EXEMPT:
             continue
-        owner = rel.parts[0] if len(rel.parts) > 1 else rel.name
+        owner = "sources/video" if rel.startswith("sources/video/") else rel
         for function, line in _md_globs(path):
             if (owner, None) in ALLOWED or (owner, function) in ALLOWED:
                 continue
-            offenders.append(f"{rel.as_posix()}:{line} in {function}")
+            offenders.append(f"{rel}:{line} in {function}")
+    return offenders
 
-    assert offenders == []
+
+def test_ac_16_only_frontmatter_globs_a_wiki_for_markdown():
+    require(SRC, EXEMPT, *(owner for owner, _ in ALLOWED))
+
+    assert _glob_offenders(SRC) == []
 
 
 # --------------------------------------------------------------------------
@@ -197,13 +206,12 @@ def test_ac_19_conformance_sits_in_layer_three_and_its_contract_is_named():
     data = tomllib.loads((REPO_ROOT / "pyproject.toml").read_text(encoding="utf-8"))
     contracts = {c["name"]: c for c in data["tool"]["importlinter"]["contracts"]}
 
-    layers = contracts["Read-side modules sit above the shared model and config"][
-        "layers"
-    ]
-    layer = next(entry for entry in layers if "okf_kb.conformance" in entry)
-    assert "okf_kb.graph" in layer
-    assert contracts[CONTRACT]["source_modules"] == ["okf_kb.conformance"]
-    assert "okf_kb.config" in contracts[CONTRACT]["forbidden_modules"]
+    order = contracts["Packages depend downwards"]["layers"]
+    assert order.index("maintain") < order.index("query")
+    layers = contracts["maintain is layered"]["layers"]
+    assert any("conformance" in entry for entry in layers)
+    assert contracts[CONTRACT]["source_modules"] == ["okf_kb.maintain.conformance"]
+    assert "okf_kb.core.config" in contracts[CONTRACT]["forbidden_modules"]
     boundaries = REPO_ROOT / "tests" / "acceptance" / "test_boundaries.py"
     assert CONTRACT in boundaries.read_text(encoding="utf-8")
     result = _lint(REPO_ROOT)
@@ -217,9 +225,10 @@ def test_ac_19_importing_config_from_conformance_breaks_the_contract(tmp_path):
         copy,
         ignore=shutil.ignore_patterns("__pycache__"),
     )
-    module = copy / "conformance.py"
+    module = copy / "maintain" / "conformance.py"
     module.write_text(
-        module.read_text(encoding="utf-8") + "\nimport okf_kb.config  # noqa: F401\n",
+        module.read_text(encoding="utf-8")
+        + "\nimport okf_kb.core.config  # noqa: F401\n",
         encoding="utf-8",
     )
 

@@ -19,7 +19,7 @@ from pathlib import Path
 import pytest
 import yaml
 
-from okf_kb import extras
+from okf_kb.core import extras
 
 PLUGINS = Path(__file__).parents[1] / "plugins"
 SKILLS = sorted(PLUGINS.glob("*/skills/*/SKILL.md"))
@@ -67,8 +67,9 @@ SPEC_KEYS = {
 UPLOADED = {"kb-query/wiki"}
 
 #: Skills Claude may invoke on its own. Every other skill writes files or
-#: commits, so only the user starts it.
-MODEL_INVOCABLE = {"kb-query/wiki"}
+#: commits, so only the user starts it. export-note writes too, but only to a
+#: knowledge base's raw notes and only what the user has picked.
+MODEL_INVOCABLE = {"kb-query/wiki", "kb-query/export-note"}
 
 #: Skills that write into a bundle, and so must learn its zone names first.
 WRITERS = {
@@ -122,7 +123,7 @@ def test_uploaded_skills_use_only_spec_fields(path):
 
 
 @pytest.mark.parametrize("path", SKILLS, ids=_id)
-def test_only_the_query_skill_is_model_invocable(path):
+def test_only_the_query_plugin_skills_are_model_invocable(path):
     meta, _ = _split(path)
     expected = _id(path) not in MODEL_INVOCABLE
     assert meta.get("disable-model-invocation", False) is expected

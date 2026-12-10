@@ -20,7 +20,8 @@ allowed-tools: mcp__plugin_kb-query_okf-kb__bundles mcp__plugin_kb-query_okf-kb_
 Search the knowledge bases in scope, follow their links where one article is not enough, and read what you find.
 The tools come from the `okf-kb` MCP server, whose instructions give the short form of this procedure and apply here too.
 This skill adds when to use each tool's parameters.
-Every tool is read-only, so nothing here can compile, reindex or edit a knowledge base.
+Every tool this skill uses only reads, so nothing here can compile, reindex or edit a knowledge base.
+Saving a finding for a knowledge base is `/kb-query:export-note`.
 
 ## Procedure
 

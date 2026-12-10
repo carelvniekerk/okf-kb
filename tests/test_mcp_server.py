@@ -1,11 +1,12 @@
 """Tests for ``kb-mcp``, the wiki tools as an MCP server.
 
-Two contracts matter. The server must stay read-only and confined to the wikis
-in scope, since the desktop app reaches it with no bundle to stand in; so the
+Two contracts matter. Every tool but ``note`` must stay read-only and confined to
+the wikis in scope, since the desktop app reaches it with no bundle to stand in; so the
 refusals from ``kb-read`` must survive the move to MCP as tool errors rather
 than as reads. And the ``wiki`` skill, the server's instructions and the tool
 list must describe one set of tools: the skill is prose, so nothing else
-notices when a tool is renamed underneath it.
+notices when a tool is renamed underneath it. ``note`` belongs to
+``export-note``.
 """
 
 # ruff: noqa: S101, D100, D101, D102, D103, ANN001, ANN201, PLR2004, SLF001, INP001, RUF100
@@ -21,7 +22,8 @@ import yaml
 from mcp import Client
 from mcp.types import CallToolResult, TextContent, Tool
 
-from okf_kb import config, mcp_server
+from okf_kb.core import config
+from okf_kb.server import mcp_server
 
 SKILL = (
     Path(__file__).parents[1] / "plugins" / "kb-query" / "skills" / "wiki" / "SKILL.md"
@@ -30,7 +32,10 @@ SKILL = (
 #: Claude Code's name for a tool of a server shipped in a plugin's .mcp.json.
 PLUGIN_PREFIX = f"mcp__plugin_kb-query_{mcp_server.SERVER_NAME}__"
 
-EXPECTED_TOOLS = {"bundles", "search", "neighbours", "roots", "shortest_path", "read"}
+READ_TOOLS = {"bundles", "search", "neighbours", "roots", "shortest_path", "read"}
+WRITE_TOOLS = {"note"}
+
+EXPORT_SKILL = SKILL.parents[1] / "export-note" / "SKILL.md"
 
 
 def _call(name: str, arguments: dict | None = None) -> CallToolResult:
@@ -91,10 +96,10 @@ def scope(tmp_path, monkeypatch) -> Path:
 # -- the tool set ----------------------------------------------------------------
 
 
-def test_every_tool_is_read_only():
+def test_every_tool_but_note_is_read_only():
     tools = _tools()
-    assert {t.name for t in tools} == EXPECTED_TOOLS
-    for tool in tools:
+    assert {t.name for t in tools} == READ_TOOLS | WRITE_TOOLS
+    for tool in (t for t in tools if t.name not in WRITE_TOOLS):
         assert tool.annotations is not None
         assert tool.annotations.read_only_hint is True, tool.name
         assert tool.annotations.destructive_hint is False, tool.name
@@ -102,21 +107,27 @@ def test_every_tool_is_read_only():
 
 def test_the_instructions_name_every_tool_the_procedure_uses():
     named = set(re.findall(r"`(\w+)`", mcp_server.INSTRUCTIONS))
-    assert EXPECTED_TOOLS - {"shortest_path"} <= named
+    assert (READ_TOOLS | WRITE_TOOLS) - {"shortest_path"} <= named
 
 
-def test_the_skill_grants_exactly_the_server_tools():
+def test_the_wiki_skill_grants_exactly_the_read_tools():
     text = SKILL.read_text(encoding="utf-8")
     meta = yaml.safe_load(text.split("---", 2)[1])
     granted = meta["allowed-tools"].split()
-    assert set(granted) == {PLUGIN_PREFIX + name for name in EXPECTED_TOOLS}
+    assert set(granted) == {PLUGIN_PREFIX + name for name in READ_TOOLS}
 
 
 def test_the_skill_names_every_tool_and_no_kb_command():
     body = SKILL.read_text(encoding="utf-8").split("---", 2)[2]
-    for name in EXPECTED_TOOLS:
+    for name in READ_TOOLS:
         assert f"`{name}`" in body, name
     assert not re.search(r"\bkb-(search|graph|read|doctor)\b", body)
+
+
+def test_the_export_skill_names_every_tool_it_calls():
+    body = EXPORT_SKILL.read_text(encoding="utf-8").split("---", 2)[2]
+    for name in WRITE_TOOLS | {"bundles", "search"}:
+        assert f"`{name}`" in body, name
 
 
 # -- scope -----------------------------------------------------------------------

@@ -187,7 +187,7 @@ skill is a copy, so re-upload it when `SKILL.md` changes.
 | Plugin | Skills | Needs |
 |---|---|---|
 | `kb` | `init`, `adopt`, `compile`, `health`, `verify` | core install |
-| `kb-query` | `wiki` | core install; read-only; ships the `okf-kb` MCP server |
+| `kb-query` | `wiki`, `export-note` | core install; adds notes only to a raw zone that accepts them; ships the `okf-kb` MCP server |
 | `kb-ingest` | `ingest`, `transcribe` | `[ingest]` extra |
 | `kb-video` | `video` | `[video]` extra + `ffmpeg` |
 | `kb-capture` | `capture`, `meeting`, `update-brief` | core install + calendar/mail connectors |
@@ -217,7 +217,7 @@ The skills drive these; you can also run them directly.
 | `kb-ingest` | Fetch arXiv papers, convert PDFs (with their figures), Word, PowerPoint, Excel, EPUB and Outlook files to markdown, clip web pages verbatim, convert HTML, localise images |
 | `kb-export` | Marp slide decks, or the whole wiki flattened to one file |
 | `kb-video` | Stage a YouTube video's captions, audio and frames |
-| `kb-mcp` | The read-only wiki tools as a stdio MCP server, for the `wiki` skill and the Claude desktop app |
+| `kb-mcp` | The wiki tools as a stdio MCP server, for the `kb-query` skills and the Claude desktop app: six that read, and `note`, which adds a note to a knowledge base |
 | `kb-doctor` | Report which extras are installed, and what to run to add the rest; `--min-version` fails when okf-kb is older than a plugin needs; `kb-doctor bundles` lists the knowledge bases in scope; `kb-doctor paths` prints what the enclosing bundle calls its zones |
 
 Every command finds its bundle by walking up from the working directory looking
@@ -271,7 +271,8 @@ Check what is in scope with `kb-doctor bundles`. A name that points at a
 directory holding no `okf.toml` is an error naming the file that declared it,
 never a silently empty result.
 
-Only reading goes through this. `kb-index`, `kb-health`, `kb-provenance` and
+Only reading goes through this. `kb-mcp`'s `note` takes names from the user
+config alone and adds one file, as described below. `kb-index`, `kb-health`, `kb-provenance` and
 the ingest tools still find their bundle by walking up, so nothing can compile
 or reindex a knowledge base you are not standing in.
 
@@ -290,6 +291,27 @@ In the consuming project's `.claude/settings.json`:
     }
 }
 ```
+
+## Exporting notes
+
+`/kb-query:export-note` saves findings and decisions from a session in any
+project, one file per fact, after you pick them from a list. Claude may start it
+itself. It calls the server's `note` tool, which adds the file to `<raw>/notes/`
+of the bundle you pick and leaves it uncommitted. The next `/kb:compile` lists
+it, asks and commits it.
+
+A knowledge base takes notes only if its `okf.toml` says so and your user config
+lists it under `[bundles]`. A project's `.okf-kb.toml` cannot redirect a note.
+The model chooses among those bundles by their `purpose`:
+
+```toml
+[bundle]
+accepts_notes = true
+purpose = "Employer and client work: decisions, incidents and project notes."
+```
+
+A project can fix the choice with a line `Wiki export: <bundle name>` in its
+`CLAUDE.md` or `CLAUDE.local.md`.
 
 ## okf.toml
 
@@ -328,7 +350,7 @@ lock would only ever describe one machine.
 
 [`CLAUDE.md`](CLAUDE.md) documents the conventions that are not visible from
 the code — how optional dependencies must be imported and reported, why
-`config.py` and `frontmatter.py` are the only places that touch paths and
+`core/config.py` and `core/frontmatter.py` are the only places that touch paths and
 frontmatter, and which of the two files named `CLAUDE.md` you are editing.
 
 ## Licence

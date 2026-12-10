@@ -16,6 +16,8 @@ from collections import Counter
 from typing import Any
 
 import pytest
+from okf_kb.core import article as article_mod
+from okf_kb.core import config
 from v03_health_support import (
     LOG_V03,
     article,
@@ -27,12 +29,9 @@ from v03_health_support import (
     write,
 )
 
-from okf_kb import article as article_mod
-from okf_kb import config
-
 
 def _conf():
-    return importlib.import_module("okf_kb.conformance")
+    return importlib.import_module("okf_kb.maintain.conformance")
 
 
 # --------------------------------------------------------------------------

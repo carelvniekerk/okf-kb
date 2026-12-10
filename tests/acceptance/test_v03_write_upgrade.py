@@ -17,6 +17,8 @@ import tomllib
 
 import pytest
 from conftest import GitBundle, needs_git
+from okf_kb.core import article, config, frontmatter
+from okf_kb.maintain import okf
 from typer.testing import CliRunner
 from v03_write_support import (
     ALPHA,
@@ -28,15 +30,13 @@ from v03_write_support import (
     snapshot,
 )
 
-from okf_kb import article, config, frontmatter, okf
-
 runner = CliRunner()
 
 pytestmark = needs_git
 
 
 def _upgrade(*args: str):
-    app = importlib.import_module("okf_kb.upgrade").app
+    app = importlib.import_module("okf_kb.maintain.upgrade").app
     return runner.invoke(app, list(args))
 
 

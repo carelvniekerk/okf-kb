@@ -11,7 +11,7 @@ from __future__ import annotations
 
 from typer.testing import CliRunner
 
-from okf_kb import provenance
+from okf_kb.maintain import provenance
 
 runner = CliRunner()
 

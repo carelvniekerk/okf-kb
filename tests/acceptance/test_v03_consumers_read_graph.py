@@ -19,10 +19,12 @@ import anyio
 import pytest
 from mcp import Client
 from mcp.types import TextContent
+from okf_kb.core import article, config, links
+from okf_kb.maintain import health
+from okf_kb.query import graph, read, stats
+from okf_kb.server import mcp_server
 from typer.testing import CliRunner
 from v03_consumers_support import make_bundle, page, write
-
-from okf_kb import article, config, graph, health, links, mcp_server, read, stats
 
 runner = CliRunner()
 

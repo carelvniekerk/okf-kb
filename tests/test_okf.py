@@ -14,8 +14,8 @@ from pathlib import Path
 
 import pytest
 
-from okf_kb import frontmatter as fm
-from okf_kb import okf
+from okf_kb.core import frontmatter as fm
+from okf_kb.maintain import okf
 
 
 class TestSourceId:

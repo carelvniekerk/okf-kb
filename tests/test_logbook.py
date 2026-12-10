@@ -7,7 +7,7 @@ from __future__ import annotations
 import pytest
 from typer.testing import CliRunner
 
-from okf_kb import logbook
+from okf_kb.maintain import logbook
 
 runner = CliRunner()
 

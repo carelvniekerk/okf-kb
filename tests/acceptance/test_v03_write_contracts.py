@@ -26,6 +26,7 @@ from pathlib import Path
 import pytest
 import typer
 import yaml
+from layout_support import require
 
 REPO_ROOT = Path(__file__).parents[2]
 PLUGINS = REPO_ROOT / "plugins"
@@ -92,17 +93,17 @@ def _contracts() -> dict[str, dict]:
 def test_ac_32_the_contracts_place_upgrade_and_logbook():
     contracts = _contracts()
 
-    layers = contracts["Read-side modules sit above the shared model and config"][
-        "layers"
+    layers = contracts["maintain is layered"]["layers"]
+    second = next(layer for layer in layers if "upgrade" in layer)
+    fourth = next(layer for layer in layers if "logbook" in layer)
+    assert "health" in second
+    assert "okf" in fourth
+    forbidden = contracts[
+        "The MCP server writes into a bundle only through the note writer"
     ]
-    second = next(layer for layer in layers if "okf_kb.upgrade" in layer)
-    fourth = next(layer for layer in layers if "okf_kb.logbook" in layer)
-    assert "okf_kb.health" in second
-    assert "okf_kb.okf" in fourth
-    forbidden = contracts["The MCP server cannot reach a writing module"]
-    assert {"okf_kb.upgrade", "okf_kb.logbook"} <= set(forbidden["forbidden_modules"])
-    video = contracts["Nothing outside okf_kb.video imports it"]
-    assert {"okf_kb.upgrade", "okf_kb.logbook"} <= set(video["source_modules"])
+    assert "okf_kb.maintain" in forbidden["forbidden_modules"]
+    video = contracts["Nothing outside okf_kb.sources.video imports it"]
+    assert "okf_kb.maintain" in video["source_modules"]
 
 
 def test_ac_32_the_import_linter_passes():
@@ -139,23 +140,32 @@ def _docstring_nodes(tree: ast.AST) -> set[int]:
     return found
 
 
-def test_the_legacy_index_name_stays_out_of_the_code():
+INDEX_NAME_OWNERS = {"core/article.py", "core/frontmatter.py"}
+
+
+def _legacy_name_offenders(root: Path) -> list[str]:
     offenders = []
-    for path in sorted(SRC.rglob("*.py")):
-        if path.name in {"article.py", "frontmatter.py"}:
+    for path in sorted(root.rglob("*.py")):
+        rel = path.relative_to(root).as_posix()
+        if rel in INDEX_NAME_OWNERS:
             continue
         tree = ast.parse(path.read_text(encoding="utf-8"))
         docs = _docstring_nodes(tree)
         offenders.extend(
-            f"{path.name}:{node.lineno}"
+            f"{rel}:{node.lineno}"
             for node in ast.walk(tree)
             if isinstance(node, ast.Constant)
             and isinstance(node.value, str)
             and "INDEX.md" in node.value
             and id(node) not in docs
         )
+    return offenders
 
-    assert offenders == []
+
+def test_the_legacy_index_name_stays_out_of_the_code():
+    require(SRC, *INDEX_NAME_OWNERS)
+
+    assert _legacy_name_offenders(SRC) == []
 
 
 def _option_names(command) -> set[str]:
@@ -167,7 +177,15 @@ def _option_names(command) -> set[str]:
 
 @pytest.mark.parametrize(
     "module",
-    ["index_gen", "logbook", "upgrade", "provenance", "ingest", "health", "export"],
+    [
+        "maintain.index_gen",
+        "maintain.logbook",
+        "maintain.upgrade",
+        "maintain.provenance",
+        "sources.ingest",
+        "maintain.health",
+        "maintain.export",
+    ],
 )
 def test_no_writing_command_accepts_kb(module):
     app = importlib.import_module(f"okf_kb.{module}").app
@@ -176,7 +194,7 @@ def test_no_writing_command_accepts_kb(module):
 
 
 def test_kb_video_does_not_accept_kb():
-    tree = ast.parse((SRC / "video" / "cli.py").read_text(encoding="utf-8"))
+    tree = ast.parse((SRC / "sources" / "video" / "cli.py").read_text(encoding="utf-8"))
     flags = [
         node.value
         for node in ast.walk(tree)

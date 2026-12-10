@@ -24,7 +24,10 @@ from pathlib import Path
 import pytest
 from typer.testing import CliRunner
 
-from okf_kb import config, frontmatter, ingest, okf, provenance, search, stats
+from okf_kb.core import config, frontmatter
+from okf_kb.maintain import okf, provenance
+from okf_kb.query import search, stats
+from okf_kb.sources import ingest
 
 # --------------------------------------------------------------------------
 # search.py — frontmatter parsing

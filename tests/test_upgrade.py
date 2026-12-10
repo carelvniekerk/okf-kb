@@ -10,8 +10,9 @@ from typing import TYPE_CHECKING
 import pytest
 from typer.testing import CliRunner
 
-from okf_kb import config, index_gen, logbook, okf, provenance, upgrade
-from okf_kb import frontmatter as fm
+from okf_kb.core import config
+from okf_kb.core import frontmatter as fm
+from okf_kb.maintain import index_gen, logbook, okf, provenance, upgrade
 
 if TYPE_CHECKING:
     from pathlib import Path

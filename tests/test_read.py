@@ -15,7 +15,8 @@ from typing import TYPE_CHECKING
 import pytest
 from typer.testing import CliRunner
 
-from okf_kb import config, read
+from okf_kb.core import config
+from okf_kb.query import read
 
 if TYPE_CHECKING:
     from pathlib import Path

@@ -17,7 +17,7 @@ from pathlib import Path
 
 import pytest
 
-from okf_kb import extras
+from okf_kb.core import extras
 
 # -- required() --------------------------------------------------------------
 
