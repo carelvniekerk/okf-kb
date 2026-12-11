@@ -184,7 +184,7 @@ skill is a copy, so re-upload it when `SKILL.md` changes.
 
 ## Meeting notes from photos on your phone
 
-`/kb-capture:photo-meeting` needs no bundle, no `kb-*` tool and no Mac.
+`/kb-capture:snap-meeting` needs no bundle, no `kb-*` tool and no Mac.
 You send photos of a whiteboard, slides or handwritten pages, it reads them, looks the meeting up on your Google and Microsoft 365 calendars, interviews you about the gaps and takes a typed or dictated brain dump.
 It returns one zip with a meeting-log note and the images worth keeping.
 Photos of handwritten pages stay out of the zip and appear only as a transcription.
@@ -192,7 +192,7 @@ Photos of handwritten pages stay out of the zip and appear only as a transcripti
 To use it from the Claude app, zip the skill from a clone of this repository and upload it under Settings > Capabilities > Skills, then connect the Google Calendar and Microsoft 365 connectors:
 
 ```bash
-cd plugins/kb-capture/skills && zip -r photo-meeting.zip photo-meeting
+cd plugins/kb-capture/skills && zip -r snap-meeting.zip snap-meeting
 ```
 
 On the Mac, unzip into the bundle's source folders, add `author: human:<id>`, then run `/kb-ingest:ingest` or `/kb:compile`.
@@ -206,7 +206,7 @@ An uploaded skill is a copy, so re-upload it when `SKILL.md` changes.
 | `kb-query` | `wiki`, `export-note` | core install; adds notes only to a raw zone that accepts them; ships the `okf-kb` MCP server |
 | `kb-ingest` | `ingest`, `transcribe` | `[ingest]` extra |
 | `kb-video` | `video` | `[video]` extra + `ffmpeg` |
-| `kb-capture` | `capture`, `meeting`, `update-brief`, `photo-meeting` | core install + calendar/mail connectors; `photo-meeting` needs neither the install nor a bundle |
+| `kb-capture` | `capture`, `meeting`, `update-brief`, `snap-meeting` | core install + calendar/mail connectors; `snap-meeting` needs neither the install nor a bundle |
 
 `kb` is the only one you need. The rest are separate because their extras are
 heavy — `[video]` pulls torch — and because not every knowledge base wants a

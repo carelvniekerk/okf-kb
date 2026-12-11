@@ -1,5 +1,5 @@
 ---
-name: photo-meeting
+name: snap-meeting
 description: >
   Build a meeting note from photos of a meeting (whiteboards, slides, handwritten
   notebook pages), then interview the user for what the photos leave out and take
@@ -9,12 +9,12 @@ description: >
   knowledge base later. Works without a knowledge base, a shell on the user's
   computer or any kb tool, so it runs from the Claude mobile app. Use when the user
   sends photos of a meeting, whiteboard or handwritten notes and wants a meeting
-  note, or says "photo meeting", "meeting from photos" or "I took pictures of the
+  note, or says "snap meeting", "photo meeting", "meeting from photos" or "I took pictures of the
   whiteboard".
 allowed-tools: Read Write Bash(zip *) Bash(ls *) mcp__claude_ai_Google_Calendar__list_events mcp__claude_ai_Microsoft_365__outlook_calendar_search
 ---
 
-# Photo meeting
+# Snap meeting
 
 Turn photos of a meeting into one meeting note that a knowledge base can ingest later.
 You have no access to the knowledge base, so write nothing into one, commit nothing and run no `kb-*` command.
