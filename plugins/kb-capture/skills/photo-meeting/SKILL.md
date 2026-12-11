@@ -41,7 +41,14 @@ Free text after the skill name may give the client or topic and when the meeting
   Never smooth a doubtful reading into a plausible one.
 - Keep three voices apart: what a photo shows, what the calendar says and what the user said.
   Label each where it appears.
-- Prose you compose is British English, in plain sentences and the active voice, with no em or en dashes, one sentence per line, and sentence case for any heading you add.
+- Prose you compose (the description, the takeaways, the decisions, the narrative) follows the house style of the other kb-capture skills:
+  - British English, plain sentences, active voice, and the passive only where the agent is irrelevant or unknown.
+  - No em or en dashes as sentence punctuation. Use commas, full stops, colons or brackets, and hyphens for numeric ranges. In YAML frontmatter, reword rather than put a colon where a dash was, because an unquoted `: ` does not parse.
+  - One sentence per line, sentence case for any heading you add, and the template's own headings exactly as written, emoji included.
+  - No antithesis framing ("not just X, but Y"), no colon-then-reveal, no rule-of-three padding, no sentence fragments for emphasis and no filler hedges ("it's worth noting", "that said", "at its core").
+  - None of: delve, leverage, harness, unlock, seamless, holistic, pivotal, crucial, underscore, foster, showcase, testament to, landscape, journey, empower, realm, tapestry, deep dive, game-changer, elevate, boasts.
+  - One name per thing within the note, and no vague authority such as "studies show".
+  - Quotations and everything under `## Raw Input` stay exactly as the source has them.
 - Do not trust the sandbox clock for the meeting's date or time, because it is often UTC.
   Take them from the calendar event, otherwise ask.
 
