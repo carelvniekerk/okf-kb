@@ -64,12 +64,18 @@ SPEC_KEYS = {
 }
 
 #: Skills the README tells users to zip and upload to the Claude desktop app.
-UPLOADED = {"kb-query/wiki"}
+UPLOADED = {"kb-query/wiki", "kb-capture/photo-meeting"}
 
 #: Skills Claude may invoke on its own. Every other skill writes files or
 #: commits, so only the user starts it. export-note writes too, but only to a
-#: knowledge base's raw notes and only what the user has picked.
-MODEL_INVOCABLE = {"kb-query/wiki", "kb-query/export-note"}
+#: knowledge base's raw notes and only what the user has picked. photo-meeting
+#: touches no knowledge base and writes one zip for download, and an uploaded
+#: skill cannot carry ``disable-model-invocation``.
+MODEL_INVOCABLE = {
+    "kb-query/wiki",
+    "kb-query/export-note",
+    "kb-capture/photo-meeting",
+}
 
 #: Skills that write into a bundle, and so must learn its zone names first.
 WRITERS = {
